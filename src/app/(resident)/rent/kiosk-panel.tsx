@@ -30,7 +30,6 @@ type Candidate = { id: string; name: string; group: string };
 type Message = { type: "success" | "error"; text: string } | null;
 type Phase = "loading" | "home" | "login" | "member" | "return" | "bye";
 
-const BYE_MS = 5000;
 
 function kstToday() {
   return new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Seoul" });
@@ -70,6 +69,7 @@ export function KioskPanel({
   const [nameQuery, setNameQuery] = useState("");
   const [candidates, setCandidates] = useState<Candidate[]>([]);
 
+  const nameInputRef = useRef<HTMLInputElement>(null);
   const busyRef = useRef(false);
   const phaseRef = useRef(phase);
   useEffect(() => {
@@ -120,19 +120,31 @@ export function KioskPanel({
     });
   }, []);
 
+  // 대출 끝: 완료 안내 페이지 없이 바로 다음 학생 이름 입력 화면으로 (선생님이 연달아 대출 처리)
   const finish = useCallback(async () => {
     const borrowedCount = justBorrowed.length;
+    const who = memberName;
     await kioskSignOut();
     onSignedOut();
     if (byeTimer.current) clearTimeout(byeTimer.current);
-    setMessage(null);
-    if (borrowedCount === 0) {
-      goHome();
-      return;
+    setMemberName("");
+    setRentals([]);
+    setJustBorrowed([]);
+    setNameQuery("");
+    setCandidates([]);
+    setRemaining(logoutSec);
+    setPhase("login");
+    if (borrowedCount > 0) {
+      showMessage({ type: "success", text: `${who} ${borrowedCount}권 대출 완료! 다음 학생 이름을 입력하세요` }, 6000);
+    } else {
+      showMessage(null);
     }
-    setPhase("bye");
-    byeTimer.current = setTimeout(goHome, BYE_MS);
-  }, [justBorrowed.length, onSignedOut, goHome]);
+  }, [justBorrowed.length, memberName, onSignedOut, logoutSec]);
+
+  // 이름 입력 화면이 열리면 바로 입력할 수 있게 커서를 둠 (QR을 찍어도 입력창에서 카드로 인식)
+  useEffect(() => {
+    if (phase === "login") nameInputRef.current?.focus();
+  }, [phase]);
 
   // 자동 종료 카운트다운 (대출 로그인 / 대출 / 반납 화면)
   useEffect(() => {
@@ -453,6 +465,7 @@ export function KioskPanel({
             </div>
             <div className="w-full flex gap-2 rounded-[1.4rem] bg-card p-2 ring-1 ring-border focus-within:ring-2 focus-within:ring-ring">
               <Input
+                ref={nameInputRef}
                 value={nameQuery}
                 onChange={(e) => {
                   setNameQuery(e.target.value);
