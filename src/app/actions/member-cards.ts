@@ -246,6 +246,47 @@ export async function signInByMemberId(userId: string): Promise<ActionResult<{ n
   return signInByCard(p.phone_number)
 }
 
+// 반 이름 → 같은 날 묶음 키와 시간(분). "화요일 3:30" → ["화요일", 930], "유치부-화요일" → ["유치부-화요일", 0]
+function dayAndTime(group: string): [string, number] {
+  const [day, time] = group.trim().split(/\s+/, 2)
+  const m = time?.match(/^(\d{1,2}):(\d{2})$/)
+  if (!m) return [day ?? '', 0]
+  let h = Number(m[1])
+  if (h < 9) h += 12 // 학원 수업은 오후: 2:30 → 14:30
+  return [day, h * 60 + Number(m[2])]
+}
+
+// 키오스크: 지금 로그인한 학생과 같은 요일 반 학생들 중 다음 차례 (시간 → 이름 순)
+// 선생님이 하루치 대출을 한 번에 미리 할 때 "다음 학생으로 넘어가기"에 사용
+export async function getKioskNextMember(): Promise<
+  { id: string; name: string; group: string; index: number; total: number } | null
+> {
+  if (!(await kioskEnabled())) return null
+  const supabase = await createClient()
+  const {
+    data: { user },
+  } = await supabase.auth.getUser()
+  if (!user) return null
+  const { data: me } = await supabaseAdmin.from('profiles').select('id, dong_ho').eq('id', user.id).maybeSingle()
+  if (!me?.dong_ho || me.dong_ho === '퇴원') return null
+  const [day] = dayAndTime(me.dong_ho)
+
+  const { data } = await supabaseAdmin
+    .from('profiles')
+    .select('id, name, dong_ho, phone_number')
+    .eq('role', 'resident')
+    .like('phone_number', `${MEMBER_CARD_PREFIX}%`)
+    .like('dong_ho', `${day}%`)
+  const list = (data ?? [])
+    .filter((p) => isMemberCardCode(p.phone_number) && dayAndTime(p.dong_ho)[0] === day)
+    .map((p) => ({ id: p.id, name: p.name, group: p.dong_ho, t: dayAndTime(p.dong_ho)[1] }))
+    .sort((a, b) => a.t - b.t || a.name.localeCompare(b.name, 'ko'))
+  const i = list.findIndex((p) => p.id === me.id)
+  const next = i >= 0 ? list[i + 1] : undefined
+  if (!next) return null
+  return { id: next.id, name: next.name, group: next.group, index: i + 2, total: list.length }
+}
+
 // 키오스크: 리다이렉트 없이 로그아웃 (다음 사람 대기 화면 유지)
 export async function kioskSignOut(): Promise<void> {
   const supabase = await createClient()

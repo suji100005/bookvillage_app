@@ -15,6 +15,7 @@ import {
   BookDown,
   Search,
   Camera,
+  ArrowRight,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -22,13 +23,20 @@ import { ManualScanInput } from "@/components/manual-scan-input";
 import { CameraScan, type CameraScanOutcome } from "@/components/camera-scan";
 import { useScannerInput } from "@/hooks/use-scanner-input";
 import { isMemberCardCode, normalizeScanInput } from "@/lib/member-card";
-import { signInByCard, signInByMemberId, findKioskMembersByName, kioskSignOut } from "@/app/actions/member-cards";
+import {
+  signInByCard,
+  signInByMemberId,
+  findKioskMembersByName,
+  kioskSignOut,
+  getKioskNextMember,
+} from "@/app/actions/member-cards";
 import { getCurrentUser } from "@/app/actions/auth";
 import { selfCheckout, kioskReturn, getMyActiveRentals } from "@/app/actions/rentals";
 
 type Rented = { barcode: string; title: string; due_date: string };
 type Returned = { title: string; borrower?: string; overdue?: boolean; notRented?: boolean };
 type Candidate = { id: string; name: string; group: string };
+type NextMember = Candidate & { index: number; total: number };
 type Message = { type: "success" | "error"; text: string } | null;
 type Phase = "loading" | "home" | "login" | "member" | "return" | "bye";
 
@@ -72,6 +80,8 @@ export function KioskPanel({
   const [candidates, setCandidates] = useState<Candidate[]>([]);
   // 휴대폰·태블릿 카메라로 바코드/QR 찍기 (로그인→대출로 넘어가도 켜진 채 유지)
   const [cameraOn, setCameraOn] = useState(false);
+  // 같은 요일 반의 다음 학생 (하루치 대출을 연달아 처리)
+  const [nextMember, setNextMember] = useState<NextMember | null>(null);
 
   const nameInputRef = useRef<HTMLInputElement>(null);
   const busyRef = useRef(false);
@@ -90,6 +100,7 @@ export function KioskPanel({
 
   const goHome = useCallback(() => {
     setCameraOn(false);
+    setNextMember(null);
     setPhase("home");
     setMemberName("");
     setRentals([]);
@@ -109,7 +120,10 @@ export function KioskPanel({
     setRemaining(logoutSec);
     setPhase("member");
     showMessage(null);
-    setRentals(await getMyActiveRentals());
+    setNextMember(null);
+    const [list, next] = await Promise.all([getMyActiveRentals(), getKioskNextMember()]);
+    setRentals(list);
+    setNextMember(next);
   }
 
   // 도서 목록 등 다른 화면에서 돌아온 경우 로그인 상태 이어가기
@@ -118,7 +132,9 @@ export function KioskPanel({
       if (u && u.role === "resident") {
         setMemberName(u.name);
         setPhase("member");
-        setRentals(await getMyActiveRentals());
+        const [list, next] = await Promise.all([getMyActiveRentals(), getKioskNextMember()]);
+        setRentals(list);
+        setNextMember(next);
         return;
       }
       setPhase("home");
@@ -135,6 +151,7 @@ export function KioskPanel({
     setMemberName("");
     setRentals([]);
     setJustBorrowed([]);
+    setNextMember(null);
     setNameQuery("");
     setCandidates([]);
     setRemaining(logoutSec);
@@ -317,6 +334,31 @@ export function KioskPanel({
     });
   }
 
+  // 다음 학생으로 바로 넘어가기: 지금 학생 로그아웃 → 다음 학생 대출 화면
+  async function goNext() {
+    const next = nextMember;
+    if (!next) return;
+    const borrowedCount = justBorrowed.length;
+    const who = memberName;
+    await kioskSignOut();
+    onSignedOut();
+    const r = await signInByMemberId(next.id);
+    if (!r.success) {
+      setNextMember(null);
+      setMemberName("");
+      setRentals([]);
+      setJustBorrowed([]);
+      setPhase("login");
+      showMessage({ type: "error", text: r.error ?? `${next.name} 로그인에 실패했어요. 이름을 입력해주세요` });
+      return;
+    }
+    await enterMember(r.data?.name ?? next.name);
+    showMessage(
+      { type: "success", text: `${who} ${borrowedCount > 0 ? `${borrowedCount}권 대출 완료` : "대출 없이 넘어감"} → ${next.name} 차례예요` },
+      5000
+    );
+  }
+
   function pickCandidate(c: Candidate) {
     run(async () => {
       const r = await signInByMemberId(c.id);
@@ -427,8 +469,24 @@ export function KioskPanel({
           )}
         </section>
 
+        {nextMember && (
+          <Button
+            size="lg"
+            variant="outline"
+            className="w-full h-auto min-h-[clamp(3.5rem,8vh,5rem)] py-3 rounded-[1.25rem] bg-card border-2 border-primary text-primary hover:bg-accent flex-wrap gap-x-3 gap-y-1"
+            onClick={() => run(goNext)}
+            disabled={busy}
+          >
+            <span className="text-[clamp(1.2rem,3.2vw,1.6rem)] font-bold">{nextMember.name}(으)로 넘어가기</span>
+            <span className="text-[clamp(0.9rem,2vw,1.05rem)] font-medium text-muted-foreground">
+              {nextMember.group} · {nextMember.index}/{nextMember.total}
+            </span>
+            <ArrowRight className="size-[clamp(1.3rem,3.2vw,1.8rem)]" />
+          </Button>
+        )}
         <Button
           size="lg"
+          variant={nextMember ? "secondary" : "default"}
           className="w-full h-[clamp(3.5rem,8vh,5rem)] text-[clamp(1.2rem,3.2vw,1.6rem)] font-bold rounded-[1.25rem]"
           onClick={() => run(finish)}
         >
