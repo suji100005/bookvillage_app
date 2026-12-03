@@ -14,10 +14,12 @@ import {
   BookUp,
   BookDown,
   Search,
+  Camera,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ManualScanInput } from "@/components/manual-scan-input";
+import { CameraScan, type CameraScanOutcome } from "@/components/camera-scan";
 import { useScannerInput } from "@/hooks/use-scanner-input";
 import { isMemberCardCode, normalizeScanInput } from "@/lib/member-card";
 import { signInByCard, signInByMemberId, findKioskMembersByName, kioskSignOut } from "@/app/actions/member-cards";
@@ -68,6 +70,8 @@ export function KioskPanel({
   const [remaining, setRemaining] = useState(logoutSec);
   const [nameQuery, setNameQuery] = useState("");
   const [candidates, setCandidates] = useState<Candidate[]>([]);
+  // 휴대폰·태블릿 카메라로 바코드/QR 찍기 (로그인→대출로 넘어가도 켜진 채 유지)
+  const [cameraOn, setCameraOn] = useState(false);
 
   const nameInputRef = useRef<HTMLInputElement>(null);
   const busyRef = useRef(false);
@@ -85,6 +89,7 @@ export function KioskPanel({
   }
 
   const goHome = useCallback(() => {
+    setCameraOn(false);
     setPhase("home");
     setMemberName("");
     setRentals([]);
@@ -170,89 +175,114 @@ export function KioskPanel({
     };
   }, [phase, logoutSec]);
 
-  async function run(fn: () => Promise<void>) {
-    if (busyRef.current) return;
+  async function run<T>(fn: () => Promise<T>): Promise<T | undefined> {
+    if (busyRef.current) return undefined;
     busyRef.current = true;
     setBusy(true);
     try {
-      await fn();
+      return await fn();
     } finally {
       busyRef.current = false;
       setBusy(false);
     }
   }
 
-  async function loginWithCard(code: string) {
+  // 각 처리 함수는 화면 안내(showMessage)와 함께, 카메라 화면에 보여줄 결과(Outcome)도 돌려줌
+  async function loginWithCard(code: string): Promise<CameraScanOutcome> {
     const result = await signInByCard(code);
     if (!result.success) {
-      showMessage({ type: "error", text: result.error ?? "로그인에 실패했습니다." });
-      return;
+      const text = result.error ?? "로그인에 실패했습니다.";
+      showMessage({ type: "error", text });
+      return { tone: "error", message: text };
     }
-    await enterMember(result.data?.name ?? "");
+    const name = result.data?.name ?? "";
+    await enterMember(name);
+    return { tone: "ok", title: name, message: "이제 빌릴 책의 바코드를 찍어주세요" };
   }
 
-  async function doReturn(code: string) {
+  async function doReturn(code: string): Promise<CameraScanOutcome> {
     const ret = await kioskReturn(code);
     if (!ret.success || !ret.data) {
-      showMessage({ type: "error", text: ret.error ?? "반납에 실패했습니다." });
-      return;
+      const text = ret.error ?? "반납에 실패했습니다.";
+      showMessage({ type: "error", text });
+      return { tone: "error", message: text };
     }
     const d = ret.data;
     if (d.status === "not_rented") {
       setReturned((prev) => [{ title: d.book_title, notRented: true }, ...prev]);
       showMessage({ type: "error", text: `「${d.book_title}」은(는) 대출 중인 책이 아니에요` });
-      return;
+      return { tone: "info", title: d.book_title, message: "대출 중인 책이 아니에요" };
     }
     setReturned((prev) => [{ title: d.book_title, borrower: d.borrower_name, overdue: d.overdue }, ...prev]);
     showMessage({ type: "success", text: `「${d.book_title}」 반납 완료!` });
+    return {
+      tone: "ok",
+      title: d.book_title,
+      message: `${d.borrower_name ?? ""} 반납 완료${d.overdue ? " (연체였어요)" : ""}`,
+    };
   }
 
-  async function doCheckout(code: string) {
-    if (rentals.some((r) => r.barcode === code)) {
+  async function doCheckout(code: string): Promise<CameraScanOutcome> {
+    const already = rentals.find((r) => r.barcode === code);
+    if (already) {
       showMessage({ type: "success", text: "이미 빌린 책이에요" });
-      return;
+      return { tone: "info", title: already.title, message: "이미 빌린 책이에요" };
     }
     const result = await selfCheckout(code);
     if (result.success && result.data) {
       setJustBorrowed((prev) => [...prev, code]);
       setRentals(await getMyActiveRentals());
       showMessage({ type: "success", text: `「${result.data.book_title}」 대출 완료!` });
-    } else {
-      showMessage({ type: "error", text: result.error ?? "대출에 실패했습니다." });
+      return { tone: "ok", title: result.data.book_title, message: "대출 완료!" };
     }
+    const text = result.error ?? "대출에 실패했습니다.";
+    showMessage({ type: "error", text });
+    return { tone: "error", message: text };
   }
 
-  // 리더기 입력: 화면마다 다르게 처리
+  // 바코드 하나 처리: 화면마다 다르게 (리더기·직접 입력·카메라 공통)
+  async function processCode(code: string): Promise<CameraScanOutcome> {
+    const p = phaseRef.current;
+    if (isMemberCardCode(code)) {
+      // 처음·로그인·대출 화면에서 카드가 찍히면 그 회원으로 대출 시작 (반납 화면에서는 안내)
+      if (p === "return") {
+        showMessage({ type: "error", text: "반납은 책 바코드만 찍으면 돼요" });
+        return { tone: "error", message: "반납은 책 바코드만 찍으면 돼요" };
+      }
+      return loginWithCard(code);
+    }
+    if (p === "return") {
+      setRemaining(logoutSec);
+      return doReturn(code);
+    }
+    if (p === "member") {
+      setRemaining(logoutSec);
+      return doCheckout(code);
+    }
+    if (p === "home" && allowReturn) {
+      // 처음 화면에서 책을 바로 찍으면 반납으로
+      setReturned([]);
+      setRemaining(logoutSec);
+      setPhase("return");
+      return doReturn(code);
+    }
+    const text = "먼저 회원카드를 찍거나 이름을 입력해주세요";
+    showMessage({ type: "error", text });
+    return { tone: "error", message: text };
+  }
+
   function handleScan(raw: string) {
     const code = normalizeScanInput(raw);
     if (!code) return;
-    const p = phaseRef.current;
-    run(async () => {
-      if (isMemberCardCode(code)) {
-        // 처음·로그인·대출 화면에서 카드가 찍히면 그 회원으로 대출 시작 (반납 화면에서는 안내)
-        if (p === "return") {
-          showMessage({ type: "error", text: "반납은 책 바코드만 찍으면 돼요" });
-          return;
-        }
-        await loginWithCard(code);
-        return;
-      }
-      if (p === "return") {
-        setRemaining(logoutSec);
-        await doReturn(code);
-      } else if (p === "member") {
-        setRemaining(logoutSec);
-        await doCheckout(code);
-      } else if (p === "home" && allowReturn) {
-        // 처음 화면에서 책을 바로 찍으면 반납으로
-        setReturned([]);
-        setRemaining(logoutSec);
-        setPhase("return");
-        await doReturn(code);
-      } else {
-        showMessage({ type: "error", text: "먼저 회원카드를 찍거나 이름을 입력해주세요" });
-      }
-    });
+    run(() => processCode(code));
+  }
+
+  async function handleCameraScan(raw: string): Promise<CameraScanOutcome> {
+    const code = normalizeScanInput(raw);
+    if (!code) return { tone: "error", message: "바코드를 읽지 못했어요" };
+    setRemaining(logoutSec);
+    const r = await run(() => processCode(code));
+    return r ?? { tone: "info", message: "처리 중이에요. 잠시 후 다시 찍어주세요" };
   }
 
   useScannerInput(handleScan, scannerEnabled);
@@ -334,6 +364,23 @@ export function KioskPanel({
     </div>
   );
 
+  // 휴대폰·태블릿: 카메라로 찍기 (리더기가 없을 때)
+  const cameraBlock = cameraOn ? (
+    <div className="w-full">
+      <CameraScan qr onScan={handleCameraScan} onClose={() => setCameraOn(false)} />
+    </div>
+  ) : (
+    <Button
+      variant="outline"
+      size="lg"
+      className="w-full h-14 rounded-[1.25rem] text-[clamp(1.05rem,2.6vw,1.3rem)] font-semibold bg-card"
+      onClick={() => setCameraOn(true)}
+    >
+      <Camera className="size-6 mr-2" />
+      카메라로 찍기
+    </Button>
+  );
+
   // 대출 화면 (로그인 후): 책 바코드 안내 + 아직 반납 안 한 책 전체 (도서관 대출 카드처럼)
   if (phase === "member") {
     const today = kstToday();
@@ -348,6 +395,8 @@ export function KioskPanel({
         </div>
 
         {messageArea}
+
+        {cameraBlock}
 
         <section className="rounded-[1.75rem] bg-card ring-1 ring-border overflow-hidden">
           <div className="flex items-baseline justify-between px-[clamp(1.1rem,3vw,1.75rem)] pt-5 pb-3 border-b border-dashed border-border">
@@ -483,6 +532,7 @@ export function KioskPanel({
                 찾기
               </Button>
             </div>
+            {cameraBlock}
             {candidates.length > 0 && (
               <div className="w-full space-y-2">
                 <p className="text-center text-muted-foreground">같은 이름이 있어요. 내 반을 골라주세요</p>
@@ -516,6 +566,7 @@ export function KioskPanel({
               <p className="text-[clamp(1.05rem,2.6vw,1.4rem)] text-muted-foreground">여러 권이면 한 권씩 차례로 찍어요</p>
             </div>
             {messageArea}
+            {cameraBlock}
             {returned.length > 0 && (
               <section className="w-full rounded-[1.75rem] bg-card ring-1 ring-border overflow-hidden">
                 <div className="flex items-baseline justify-between px-6 pt-5 pb-3 border-b border-dashed border-border">

@@ -16,9 +16,12 @@ const RESULT_MS = 900; // 성공 결과를 잠깐 보여주고 다음 책
 export function CameraScan({
   onScan,
   onClose,
+  qr = false,
 }: {
   onScan: (code: string) => Promise<CameraScanOutcome>;
   onClose: () => void;
+  /** 회원카드 QR도 함께 인식 (키오스크) */
+  qr?: boolean;
 }) {
   const elId = useRef(`camera-scan-${Math.random().toString(36).slice(2)}`).current;
   const scannerRef = useRef<Scanner | null>(null);
@@ -44,6 +47,7 @@ export function CameraScan({
             Html5QrcodeSupportedFormats.EAN_8,
             Html5QrcodeSupportedFormats.CODE_128,
             Html5QrcodeSupportedFormats.CODE_39,
+            ...(qr ? [Html5QrcodeSupportedFormats.QR_CODE] : []),
           ],
           verbose: false,
         });
@@ -136,7 +140,7 @@ export function CameraScan({
                       </div>
                     </div>
                     {outcome.tone === "error" && (
-                      <Button className="w-full h-12 text-base" onClick={next}>다음 책 찍기</Button>
+                      <Button className="w-full h-12 text-base" onClick={next}>{qr ? "다시 찍기" : "다음 책 찍기"}</Button>
                     )}
                   </>
                 )}
