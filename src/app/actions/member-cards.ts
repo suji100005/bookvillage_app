@@ -7,6 +7,7 @@ import { phoneToEmail, pinToPassword } from '@/lib/validations/auth'
 import { MEMBER_CARD_PREFIX, isMemberCardCode, normalizeScanInput } from '@/lib/member-card'
 import { getCurrentUser } from './auth'
 import type { ActionResult } from '@/types'
+import { compareClass, dayOf, normalizeClass, UNSET_DAY, WITHDRAWN } from '@/lib/class-group'
 
 async function requireApprovedAdmin() {
   const user = await getCurrentUser()
@@ -55,11 +56,11 @@ function parseReading(level: string | undefined, count: string | number | undefi
 // 입력 정리·검증: 이름/반 필수, 연락처(숫자만)·메모는 선택
 function parseMemberInput(input: CardMemberInput) {
   const name = input.name.trim()
-  const group = input.group.trim()
+  const group = normalizeClass(input.group)
   const contact_phone = (input.contact_phone ?? '').replace(/\D/g, '') || null
   const memo = (input.memo ?? '').trim() || null
   if (!name || name.length > 20) return { error: '이름은 1~20자로 입력해주세요.' }
-  if (!group || group.length > 20) return { error: '반은 1~20자로 입력해주세요.' }
+  if (!group || group.length > 30) return { error: '반은 1~30자로 입력해주세요.' }
   if (contact_phone && contact_phone.length > 20) return { error: '휴대폰 번호가 너무 깁니다.' }
   if (memo && memo.length > 500) return { error: '메모는 500자 이내여야 합니다.' }
   const reading = parseReading(input.book_level, input.book_count)
@@ -246,17 +247,8 @@ export async function signInByMemberId(userId: string): Promise<ActionResult<{ n
   return signInByCard(p.phone_number)
 }
 
-// 반 이름 → 같은 날 묶음 키와 시간(분). "화요일 3:30" → ["화요일", 930], "유치부-화요일" → ["유치부-화요일", 0]
-function dayAndTime(group: string): [string, number] {
-  const [day, time] = group.trim().split(/\s+/, 2)
-  const m = time?.match(/^(\d{1,2}):(\d{2})$/)
-  if (!m) return [day ?? '', 0]
-  let h = Number(m[1])
-  if (h < 9) h += 12 // 학원 수업은 오후: 2:30 → 14:30
-  return [day, h * 60 + Number(m[2])]
-}
-
-// 키오스크: 지금 로그인한 학생과 같은 요일 반 학생들 중 다음 차례 (시간 → 이름 순)
+// 키오스크: 지금 로그인한 학생과 같은 요일 학생들 중 다음 차례
+// 순서: 초등부(SC 시작 시간순) → 유치부(담당 선생님별) → 이름순
 // 선생님이 하루치 대출을 한 번에 미리 할 때 "다음 학생으로 넘어가기"에 사용
 export async function getKioskNextMember(): Promise<
   { id: string; name: string; group: string; index: number; total: number } | null
@@ -268,19 +260,20 @@ export async function getKioskNextMember(): Promise<
   } = await supabase.auth.getUser()
   if (!user) return null
   const { data: me } = await supabaseAdmin.from('profiles').select('id, dong_ho').eq('id', user.id).maybeSingle()
-  if (!me?.dong_ho || me.dong_ho === '퇴원') return null
-  const [day] = dayAndTime(me.dong_ho)
+  if (!me?.dong_ho) return null
+  const day = dayOf(me.dong_ho)
+  if (day === WITHDRAWN || day === UNSET_DAY) return null
 
   const { data } = await supabaseAdmin
     .from('profiles')
     .select('id, name, dong_ho, phone_number')
     .eq('role', 'resident')
     .like('phone_number', `${MEMBER_CARD_PREFIX}%`)
-    .like('dong_ho', `${day}%`)
+    .like('dong_ho', `%${day}%`)
   const list = (data ?? [])
-    .filter((p) => isMemberCardCode(p.phone_number) && dayAndTime(p.dong_ho)[0] === day)
-    .map((p) => ({ id: p.id, name: p.name, group: p.dong_ho, t: dayAndTime(p.dong_ho)[1] }))
-    .sort((a, b) => a.t - b.t || a.name.localeCompare(b.name, 'ko'))
+    .filter((p) => isMemberCardCode(p.phone_number) && dayOf(p.dong_ho) === day)
+    .map((p) => ({ id: p.id, name: p.name, group: p.dong_ho }))
+    .sort((a, b) => compareClass(a.group, b.group) || a.name.localeCompare(b.name, 'ko'))
   const i = list.findIndex((p) => p.id === me.id)
   const next = i >= 0 ? list[i + 1] : undefined
   if (!next) return null

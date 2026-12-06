@@ -9,6 +9,8 @@ import { ArrowLeft, Loader2, Printer, QrCode } from "lucide-react";
 import { QrCodeSvg } from "@/components/qr-code";
 import { getCardMembers } from "@/app/actions/member-cards";
 import { getPublicSettings } from "@/app/actions/settings";
+import { ClassFilter, ALL_CLASSES, matchClass, type ClassFilterValue } from "@/components/class-filter";
+import { compareClass } from "@/lib/class-group";
 
 type Member = Awaited<ReturnType<typeof getCardMembers>>[number];
 
@@ -19,7 +21,7 @@ function MemberCardPrint() {
   const params = useSearchParams();
   const [members, setMembers] = useState<Member[]>([]);
   const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [group, setGroup] = useState("전체");
+  const [cls, setCls] = useState<ClassFilterValue>(ALL_CLASSES);
   const [loaded, setLoaded] = useState(false);
   const [libraryName, setLibraryName] = useState("");
   const [logoUrl, setLogoUrl] = useState("/logo.png");
@@ -36,11 +38,12 @@ function MemberCardPrint() {
     });
   }, [params]);
 
-  const groups = useMemo(() => ["전체", ...Array.from(new Set(members.map((m) => m.dong_ho)))], [members]);
-  const visible = group === "전체" ? members : members.filter((m) => m.dong_ho === group);
+  const allGroups = useMemo(() => members.map((m) => m.dong_ho), [members]);
+  const visible = members
+    .filter((m) => matchClass(m.dong_ho, cls))
+    .sort((a, b) => compareClass(a.dong_ho, b.dong_ho) || a.name.localeCompare(b.name, "ko"));
   // 선택한 반 탭 안에서 체크된 회원만 인쇄 (반 탭 = 반별 일괄 인쇄)
   const toPrint = visible.filter((m) => selected.has(m.id));
-  const countOf = (g: string) => (g === "전체" ? members.length : members.filter((m) => m.dong_ho === g).length);
 
   function toggle(id: string) {
     setSelected((prev) => {
@@ -96,13 +99,7 @@ function MemberCardPrint() {
               <CardTitle className="text-base">인쇄할 회원 선택</CardTitle>
             </CardHeader>
             <CardContent className="space-y-3">
-              <div className="flex flex-wrap gap-2">
-                {groups.map((g) => (
-                  <Button key={g} size="sm" variant={group === g ? "default" : "outline"} onClick={() => setGroup(g)}>
-                    {g} ({countOf(g)})
-                  </Button>
-                ))}
-              </div>
+              <ClassFilter groups={allGroups} value={cls} onChange={setCls} />
               <div className="flex gap-2">
                 <Button size="sm" variant="ghost" onClick={() => selectVisible(true)}>모두 선택</Button>
                 <Button size="sm" variant="ghost" onClick={() => selectVisible(false)}>모두 해제</Button>

@@ -1,6 +1,8 @@
 "use client";
 
 import { useState, useEffect, useTransition } from "react";
+import { ClassPicker } from "@/components/class-picker";
+import { getCardMembers } from "@/app/actions/member-cards";
 import { useRouter, useParams } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -97,6 +99,7 @@ export default function AdminResidentDetailPage() {
   const [editing, setEditing] = useState(false);
   const [form, setForm] = useState({ name: "", group: "", book_level: "", book_count: "", contact_phone: "", memo: "" });
   const [editMsg, setEditMsg] = useState<string | null>(null);
+  const [allGroups, setAllGroups] = useState<string[]>([]);
   const [isSaving, startSaving] = useTransition();
 
   function startEdit() {
@@ -112,6 +115,7 @@ export default function AdminResidentDetailPage() {
     });
     setEditMsg(null);
     setEditing(true);
+    getCardMembers().then((list) => setAllGroups(list.map((m) => m.dong_ho)));
   }
 
   function handleSaveInfo() {
@@ -257,7 +261,6 @@ export default function AdminResidentDetailPage() {
             <div className="space-y-4 max-w-xl">
               {([
                 ["name", "이름", 20],
-                ["group", "반(소속)", 20],
                 ["book_level", "도서레벨 (카드에 표시, 예: 1.1-1.5)", 40],
                 ["book_count", "대여 권수 (카드에 표시)", 2],
                 ["contact_phone", "보호자 휴대폰 (선택)", 20],
@@ -273,6 +276,14 @@ export default function AdminResidentDetailPage() {
                   />
                 </div>
               ))}
+              <div className="space-y-1.5">
+                <label className="text-sm font-medium">반 (요일 → 초등부/유치부 → SC 시간·담당 선생님)</label>
+                <ClassPicker
+                  value={form.group}
+                  existing={allGroups}
+                  onChange={(v) => setForm((f) => ({ ...f, group: v }))}
+                />
+              </div>
               <div className="space-y-1.5">
                 <label className="text-sm font-medium">메모 (선택)</label>
                 <textarea

@@ -23,6 +23,8 @@ import { Users, Loader2, Search, UserPlus, QrCode, Check, AlertCircle } from "lu
 import { getAllResidents } from "@/app/actions/rentals";
 import { isMemberCardCode } from "@/lib/member-card";
 import { setCardMemberReading } from "@/app/actions/member-cards";
+import { ClassFilter, ALL_CLASSES, matchClass, type ClassFilterValue } from "@/components/class-filter";
+import { compareClass } from "@/lib/class-group";
 
 type Resident = Awaited<ReturnType<typeof getAllResidents>>[number];
 
@@ -122,12 +124,9 @@ export default function AdminResidentsPage() {
   const [residents, setResidents] = useState<Resident[]>([]);
   const [isLoading, startTransition] = useTransition();
   const [search, setSearch] = useState("");
-  const [group, setGroup] = useState("전체");
+  const [cls, setCls] = useState<ClassFilterValue>(ALL_CLASSES);
 
-  const groups = useMemo(
-    () => ["전체", ...Array.from(new Set(residents.map((r) => r.dong_ho))).sort((a, b) => a.localeCompare(b, "ko"))],
-    [residents]
-  );
+  const allGroups = useMemo(() => residents.map((r) => r.dong_ho), [residents]);
 
   function patchReading(id: string, book_level: string | null, book_count: number | null) {
     setResidents((prev) => prev.map((r) => (r.id === id ? { ...r, book_level, book_count } : r)));
@@ -140,7 +139,10 @@ export default function AdminResidentsPage() {
     });
   }, []);
 
-  const byGroup = group === "전체" ? residents : residents.filter((r) => r.dong_ho === group);
+  // 반 순서(요일 → 초등/유치 → 시간·선생님) → 이름 순
+  const byGroup = residents
+    .filter((r) => matchClass(r.dong_ho, cls))
+    .sort((a, b) => compareClass(a.dong_ho, b.dong_ho) || a.name.localeCompare(b.name, "ko"));
   const filtered = search.trim()
     ? byGroup.filter(
         (r) =>
@@ -187,15 +189,7 @@ export default function AdminResidentsPage() {
             />
           </div>
 
-          {groups.length > 2 && (
-            <div className="flex flex-wrap gap-2">
-              {groups.map((g) => (
-                <Button key={g} size="sm" variant={group === g ? "default" : "outline"} onClick={() => setGroup(g)}>
-                  {g}
-                </Button>
-              ))}
-            </div>
-          )}
+          <ClassFilter groups={allGroups} value={cls} onChange={setCls} />
           <p className="text-xs text-muted-foreground">
             도서레벨·권수는 목록에서 바로 고치면 저장돼요 (Enter 또는 다른 칸 클릭). Esc를 누르면 취소돼요.
           </p>

@@ -6,9 +6,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent } from "@/components/ui/card";
 import { ArrowLeft, Loader2, UserPlus, AlertCircle } from "lucide-react";
-import { getLibrarySettings } from "@/app/actions/settings";
-import { createCardMember } from "@/app/actions/member-cards";
-import { parseGroups } from "@/lib/member-card";
+import { createCardMember, getCardMembers } from "@/app/actions/member-cards";
+import { ClassPicker } from "@/components/class-picker";
 
 export default function NewCardMemberPage() {
   const router = useRouter();
@@ -23,11 +22,7 @@ export default function NewCardMemberPage() {
   const [isPending, startTransition] = useTransition();
 
   useEffect(() => {
-    getLibrarySettings().then((s) => {
-      const list = parseGroups(s.member_groups);
-      setGroups(list);
-      if (list.length > 0) setGroup(list[0]);
-    });
+    getCardMembers().then((list) => setGroups(list.map((m) => m.dong_ho)));
   }, []);
 
   function handleCreate() {
@@ -71,34 +66,10 @@ export default function NewCardMemberPage() {
         <CardContent className="pt-6 space-y-6">
           <div className="space-y-2">
             <label className="font-semibold">
-              반(그룹) <span className="text-destructive">*</span>
+              반 <span className="text-destructive">*</span>
+              <span className="ml-2 text-sm font-normal text-muted-foreground">요일 → 초등부/유치부 → SC 시작 시간·담당 선생님</span>
             </label>
-            {groups.length > 0 && (
-              <div className="flex flex-wrap gap-2">
-                {groups.map((g) => (
-                  <Button
-                    key={g}
-                    variant={group === g ? "default" : "outline"}
-                    className="h-12 px-5 text-lg"
-                    onClick={() => setGroup(g)}
-                  >
-                    {g}
-                  </Button>
-                ))}
-              </div>
-            )}
-            <Input
-              className="h-14 text-lg"
-              placeholder="반 이름 직접 입력"
-              value={group}
-              maxLength={20}
-              onChange={(e) => setGroup(e.target.value)}
-            />
-            {groups.length === 0 && (
-              <p className="text-sm text-muted-foreground">
-                관리 → 로그인·대출 방식에서 반 목록을 등록하면 버튼으로 선택할 수 있어요.
-              </p>
-            )}
+            <ClassPicker value={group} onChange={setGroup} existing={groups} large />
           </div>
 
           <div className="space-y-2">

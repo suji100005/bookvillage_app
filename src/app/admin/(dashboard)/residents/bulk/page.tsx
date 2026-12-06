@@ -10,6 +10,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { ArrowLeft, Loader2, Users, CheckCircle2, AlertCircle, MinusCircle, RefreshCw } from "lucide-react";
 import { createCardMember, getCardMembers, setCardMemberReading } from "@/app/actions/member-cards";
+import { normalizeClass } from "@/lib/class-group";
 
 type Row = { name: string; group: string; book_level: string; book_count: string; contact_phone: string; memo: string };
 type Status = { state: "wait" | "update" | "ok" | "updated" | "skip" | "error"; message?: string; id?: string };
@@ -37,14 +38,14 @@ function parseRows(text: string): Row[] {
 
 function validate(r: Row): string | null {
   if (!r.name || r.name.length > 20) return "이름은 1~20자";
-  if (!r.group || r.group.length > 20) return "반은 1~20자";
+  if (!r.group || normalizeClass(r.group).length > 30) return "반은 1~30자";
   if (r.book_level.length > 40) return "도서레벨은 40자 이내";
   const n = r.book_count.replace(/[^\d]/g, "");
   if (r.book_count.trim() && (!n || Number(n) < 1 || Number(n) > 20)) return "권수는 1~20";
   return null;
 }
 
-const key = (name: string, group: string) => `${name.trim()}|${group.trim()}`;
+const key = (name: string, group: string) => `${name.trim()}|${normalizeClass(group)}`;
 
 export default function BulkCardMemberPage() {
   const router = useRouter();
@@ -139,13 +140,17 @@ export default function BulkCardMemberPage() {
               복사해 붙여넣으세요. 이름·반 외에는 비워도 됩니다.
             </p>
             <p>
+              반은 <b className="text-foreground">요일 / 초등부·유치부 / SC 시작 시간 또는 담당 선생님</b> 순서로 적어요. 예:{" "}
+              <code>화요일 / 초등부 / 3:30</code>, <code>금 / 유치부 / Megan</code> → 자동으로 정리돼요.
+            </p>
+            <p>
               새 학생은 QR 회원카드가 자동 발급됩니다. 같은 이름+반이 이미 있으면 <b className="text-foreground">도서레벨·권수만
               갱신</b>해요(학기마다 레벨 바꿀 때 사용).
             </p>
           </div>
           <textarea
             className="w-full min-h-48 rounded-md border bg-transparent px-3 py-2 font-mono text-sm focus:outline-none focus:ring-2 focus:ring-ring"
-            placeholder={"김하늘\t화요일\t1.1-1.5\t3\t01012345678\t메모\n이바다\t수요일\t2.0-2.4\t5"}
+            placeholder={"김하늘\t화요일 / 초등부 / 3:30\t1.1-1.5\t3\t01012345678\t메모\n이바다\t금요일 / 유치부 / Megan\t\t3"}
             value={text}
             disabled={running || done}
             onChange={(e) => {
@@ -174,7 +179,7 @@ export default function BulkCardMemberPage() {
                       <tr key={i} className="border-t">
                         <td className="px-3 py-1.5 text-muted-foreground">{i + 1}</td>
                         <td className="px-3 py-1.5">{r.name}</td>
-                        <td className="px-3 py-1.5">{r.group}</td>
+                        <td className="px-3 py-1.5">{normalizeClass(r.group)}</td>
                         <td className="px-3 py-1.5">{r.book_level || "-"}</td>
                         <td className="px-3 py-1.5">{r.book_count || "-"}</td>
                         <td className="px-3 py-1.5">
