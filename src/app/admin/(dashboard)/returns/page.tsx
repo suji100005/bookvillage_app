@@ -15,6 +15,7 @@ import {
   X,
 } from "lucide-react";
 import { getReturnedRentals } from "@/app/actions/rentals";
+import { DeleteRentalButton } from "@/components/delete-rental-button";
 
 type ReturnedItem = {
   id: string;
@@ -74,6 +75,11 @@ export default function AdminReturnsPage() {
     load(1);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  function removeItem(id: string) {
+    setItems((prev) => prev.filter((it) => it.id !== id));
+    setTotalCount((c) => Math.max(0, c - 1));
+  }
 
   function resetFilter() {
     setStartDate(""); setEndDate(""); setQuery("");
@@ -144,6 +150,7 @@ export default function AdminReturnsPage() {
                     <th className="text-left p-3 font-medium w-24">반납기한</th>
                     <th className="text-left p-3 font-medium w-20">상태</th>
                     <th className="text-left p-3 font-medium w-24">처리자</th>
+                    <th className="text-right p-3 font-medium w-16">삭제</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -168,6 +175,9 @@ export default function AdminReturnsPage() {
                         )}
                       </td>
                       <td className="p-3 text-muted-foreground">{item.returned_by_name ?? "-"}</td>
+                      <td className="p-3 text-right">
+                        <DeleteRentalButton rentalId={item.id} bookTitle={item.book_title} onDeleted={() => removeItem(item.id)} />
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -196,7 +206,10 @@ export default function AdminReturnsPage() {
                   </div>
                   <div className="flex items-center justify-between text-sm text-muted-foreground">
                     <span>반납: {formatDate(item.returned_at)}</span>
-                    {item.returned_by_name && <span>처리: {item.returned_by_name}</span>}
+                    <span className="flex items-center gap-1">
+                      {item.returned_by_name && <span>처리: {item.returned_by_name}</span>}
+                      <DeleteRentalButton rentalId={item.id} bookTitle={item.book_title} onDeleted={() => removeItem(item.id)} />
+                    </span>
                   </div>
                 </CardContent>
               </Card>
