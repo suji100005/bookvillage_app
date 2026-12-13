@@ -38,7 +38,11 @@ import {
   RefreshCw,
   Pencil,
   StickyNote,
+  Trash2,
+  UserX,
 } from "lucide-react";
+import { DeleteRentalButton } from "@/components/delete-rental-button";
+import { deleteResident, getResidentDeleteInfo, type ResidentDeleteInfo } from "@/app/actions/admin-delete";
 import { Input } from "@/components/ui/input";
 import { getResidentDetail } from "@/app/actions/rentals";
 import { adminResetResidentPin } from "@/app/actions/auth";
@@ -143,6 +147,41 @@ export default function AdminResidentDetailPage() {
         setCardMsg({ type: "success", text: "새 카드가 발급되었습니다. 기존 카드는 더 이상 사용할 수 없습니다." });
       } else {
         setCardMsg({ type: "error", text: result.error || "재발급 실패" });
+      }
+    });
+  }
+
+  // 대여 기록 삭제 후 목록 새로고침
+  function reloadDetail() {
+    getResidentDetail(userId).then((fresh) => {
+      if (fresh) setData(fresh);
+    });
+  }
+
+  // 회원 삭제 state
+  const [deleteInfo, setDeleteInfo] = useState<ResidentDeleteInfo | null>(null);
+  const [deleteName, setDeleteName] = useState("");
+  const [deleteMsg, setDeleteMsg] = useState<string | null>(null);
+  const [isDeleting, startDeleting] = useTransition();
+
+  function openDeleteConfirm() {
+    setDeleteMsg(null);
+    setDeleteName("");
+    startDeleting(async () => {
+      const info = await getResidentDeleteInfo(userId);
+      if (info) setDeleteInfo(info);
+      else setDeleteMsg("정보를 불러오지 못했습니다.");
+    });
+  }
+
+  function handleDeleteResident() {
+    setDeleteMsg(null);
+    startDeleting(async () => {
+      const result = await deleteResident(userId);
+      if (result.success) {
+        router.replace("/admin/residents");
+      } else {
+        setDeleteMsg(result.error || "삭제 실패");
       }
     });
   }
@@ -475,13 +514,16 @@ export default function AdminResidentDetailPage() {
                       {r.book.barcode} · 대출: {new Date(r.rented_at).toLocaleDateString("ko-KR", { timeZone: "Asia/Seoul" })}
                     </p>
                   </div>
-                  <Badge variant={r.is_overdue ? "destructive" : "outline"} className="shrink-0 ml-2">
-                    {r.is_overdue ? (
-                      <><AlertTriangle className="size-3 mr-1" />연체</>
-                    ) : (
-                      `~${new Date(r.due_date).toLocaleDateString("ko-KR", { timeZone: "Asia/Seoul", month: "short", day: "numeric" })}`
-                    )}
-                  </Badge>
+                  <div className="flex items-center gap-1 shrink-0 ml-2">
+                    <Badge variant={r.is_overdue ? "destructive" : "outline"}>
+                      {r.is_overdue ? (
+                        <><AlertTriangle className="size-3 mr-1" />연체</>
+                      ) : (
+                        `~${new Date(r.due_date).toLocaleDateString("ko-KR", { timeZone: "Asia/Seoul", month: "short", day: "numeric" })}`
+                      )}
+                    </Badge>
+                    <DeleteRentalButton rentalId={r.id} bookTitle={r.book.title} active onDeleted={reloadDetail} />
+                  </div>
                 </div>
               ))}
             </div>
@@ -600,6 +642,7 @@ export default function AdminResidentDetailPage() {
                       <TableHead>대출일</TableHead>
                       <TableHead>반납예정일</TableHead>
                       <TableHead className="text-right">반납일</TableHead>
+                      <TableHead className="w-12 text-right">삭제</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -620,6 +663,9 @@ export default function AdminResidentDetailPage() {
                         <TableCell className="text-right">
                           {r.returned_at ? new Date(r.returned_at).toLocaleDateString("ko-KR", { timeZone: "Asia/Seoul" }) : "-"}
                         </TableCell>
+                        <TableCell className="text-right">
+                          <DeleteRentalButton rentalId={r.id} bookTitle={r.book.title} onDeleted={reloadDetail} />
+                        </TableCell>
                       </TableRow>
                     ))}
                   </TableBody>
@@ -638,14 +684,79 @@ export default function AdminResidentDetailPage() {
                         반납: {r.returned_at ? new Date(r.returned_at).toLocaleDateString("ko-KR", { timeZone: "Asia/Seoul" }) : "-"}
                       </span>
                     </div>
-                    <p className="text-xs text-muted-foreground">
-                      {r.book.barcode} · {new Date(r.rented_at).toLocaleDateString("ko-KR", { timeZone: "Asia/Seoul" })} ~ {new Date(r.due_date).toLocaleDateString("ko-KR", { timeZone: "Asia/Seoul" })}
-                    </p>
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-xs text-muted-foreground">
+                        {r.book.barcode} · {new Date(r.rented_at).toLocaleDateString("ko-KR", { timeZone: "Asia/Seoul" })} ~ {new Date(r.due_date).toLocaleDateString("ko-KR", { timeZone: "Asia/Seoul" })}
+                      </p>
+                      <DeleteRentalButton rentalId={r.id} bookTitle={r.book.title} onDeleted={reloadDetail} />
+                    </div>
                   </div>
                 ))}
               </div>
             </>
           )}
+        </CardContent>
+      </Card>
+
+      {/* 회원 삭제 */}
+      <Card className="border-destructive/40">
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2 text-base text-destructive">
+            <UserX className="size-4" />
+            회원 삭제
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          {!deleteInfo ? (
+            <>
+              <p className="text-sm text-muted-foreground">
+                퇴원한 원생 등을 목록에서 지웁니다. 대여 기록·독서록·젤리도 함께 지워지고 되돌릴 수 없어요.
+              </p>
+              <Button variant="outline" className="text-destructive border-destructive/50" onClick={openDeleteConfirm} disabled={isDeleting}>
+                {isDeleting ? <Loader2 className="size-4 mr-1 animate-spin" /> : <Trash2 className="size-4 mr-1" />}
+                {profile.name} 삭제하기
+              </Button>
+            </>
+          ) : deleteInfo.activeCount > 0 ? (
+            <div className="rounded-lg border border-destructive/40 bg-destructive/5 p-3 space-y-2">
+              <p className="text-sm">
+                아직 반납하지 않은 책이 <b>{deleteInfo.activeCount}권</b> 있어서 삭제할 수 없어요.
+                위 &lsquo;대출 중&rsquo;에서 반납 처리하거나, 휴지통 버튼으로 그 대여 기록을 먼저 지워 주세요.
+              </p>
+              <Button size="sm" variant="outline" onClick={() => setDeleteInfo(null)}>닫기</Button>
+            </div>
+          ) : (
+            <div className="rounded-lg border border-destructive/40 bg-destructive/5 p-3 space-y-3">
+              <p className="text-sm">
+                <b>{profile.name}</b> 회원을 삭제하면 대여 기록 <b>{deleteInfo.rentalCount}건</b>
+                {deleteInfo.reportCount > 0 && <>, 독서록 <b>{deleteInfo.reportCount}건</b></>}, 젤리 기록이 함께 지워지고
+                {isCardMember && " QR 카드도 더 이상 쓸 수 없게 되며,"} <b>되돌릴 수 없습니다.</b>
+              </p>
+              <div className="space-y-1.5">
+                <label className="text-sm">확인을 위해 이름 <b>{profile.name}</b>을(를) 입력하세요.</label>
+                <Input
+                  className="h-10 max-w-xs"
+                  value={deleteName}
+                  onChange={(e) => setDeleteName(e.target.value)}
+                  placeholder={profile.name}
+                />
+              </div>
+              <div className="flex gap-2">
+                <Button
+                  variant="destructive"
+                  onClick={handleDeleteResident}
+                  disabled={isDeleting || deleteName.trim() !== profile.name.trim()}
+                >
+                  {isDeleting && <Loader2 className="size-4 mr-1 animate-spin" />}
+                  영구 삭제
+                </Button>
+                <Button variant="outline" onClick={() => setDeleteInfo(null)} disabled={isDeleting}>
+                  취소
+                </Button>
+              </div>
+            </div>
+          )}
+          {deleteMsg && <p className="text-sm text-destructive">{deleteMsg}</p>}
         </CardContent>
       </Card>
     </div>
