@@ -50,6 +50,49 @@ import { reissueMemberCard, updateCardMemberInfo } from "@/app/actions/member-ca
 import { isMemberCardCode } from "@/lib/member-card";
 import { QrCodeSvg } from "@/components/qr-code";
 import { getUserJellyHistory, adminGiveJelly, adminDeductJelly } from "@/app/actions/jelly";
+import { getStudentRentalHistory, type StudentReadingReport, type RentalHistoryStatus } from "@/app/actions/rental-history";
+import { ClipboardCopy, Check, BarChart3 } from "lucide-react";
+
+const HISTORY_STATUS_LABEL: Record<RentalHistoryStatus, string> = {
+  renting: "대여중",
+  overdue: "연체",
+  returned: "반납완료",
+  returned_late: "지연반납",
+};
+const HISTORY_STATUS_CLASS: Record<RentalHistoryStatus, string> = {
+  renting: "bg-blue-100 text-blue-700 border-blue-200",
+  overdue: "bg-red-100 text-red-700 border-red-200",
+  returned: "bg-emerald-100 text-emerald-700 border-emerald-200",
+  returned_late: "bg-amber-100 text-amber-700 border-amber-200",
+};
+
+function fmtAr(level: number | null): string {
+  return level == null ? "-" : Number(level).toFixed(1);
+}
+
+// 학부모 상담용 텍스트
+function buildCounselText(name: string, group: string, r: StudentReadingReport): string {
+  const today = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Seoul" });
+  const lines: string[] = [];
+  lines.push(`[${name} 학생 독서 리포트] (${today} 기준)`);
+  if (group) lines.push(`반/소속: ${group}`);
+  lines.push("");
+  lines.push(`■ 총 대여 권수: ${r.summary.total}권 (반납 완료 ${r.summary.returned}권, 현재 대여중 ${r.summary.renting}권)`);
+  if (r.firstRentedDate) lines.push(`■ 대여 기간: ${r.firstRentedDate} ~ ${r.lastRentedDate}`);
+  if (r.summary.returned > 0) lines.push(`■ 평균 대여 기간: ${r.summary.avgDays}일`);
+  if (r.avgArLevel != null) lines.push(`■ 평균 AR 레벨: ${r.avgArLevel.toFixed(1)}${r.topArRange ? ` (주로 읽은 구간: AR ${r.topArRange})` : ""}`);
+  if (r.arDistribution.length > 0) {
+    lines.push(`■ AR 레벨 분포: ${r.arDistribution.map((d) => `${d.label} ${d.count}권`).join(", ")}`);
+  }
+  if (r.recentBooks.length > 0) {
+    lines.push("");
+    lines.push("■ 최근 대여 도서");
+    r.recentBooks.forEach((b, i) => {
+      lines.push(`${i + 1}. ${b.title}${b.ar_level != null ? ` (AR ${fmtAr(b.ar_level)})` : ""} - ${b.rented_date}`);
+    });
+  }
+  return lines.join("\n");
+}
 
 type ResidentData = NonNullable<Awaited<ReturnType<typeof getResidentDetail>>>;
 
@@ -151,11 +194,53 @@ export default function AdminResidentDetailPage() {
     });
   }
 
+  // 전체 대여 이력 + 독서 리포트
+  const [report, setReport] = useState<StudentReadingReport | null>(null);
+  const [copied, setCopied] = useState(false);
+
+  function loadReport() {
+    getStudentRentalHistory(userId).then((r) => setReport(r));
+  }
+
+  useEffect(() => {
+    loadReport();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [userId]);
+
+  async function copyCounselText() {
+    if (!data || !report) return;
+    const text = buildCounselText(data.profile.name, data.profile.dong_ho, report);
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand("copy");
+      ta.remove();
+    }
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  }
+
+  // 리포트 박스만 인쇄: body에 클래스를 붙여 다른 영역을 숨김
+  function printReport() {
+    document.body.classList.add("print-reading-report");
+    const cleanup = () => {
+      document.body.classList.remove("print-reading-report");
+      window.removeEventListener("afterprint", cleanup);
+    };
+    window.addEventListener("afterprint", cleanup);
+    window.print();
+  }
+
   // 대여 기록 삭제 후 목록 새로고침
   function reloadDetail() {
     getResidentDetail(userId).then((fresh) => {
       if (fresh) setData(fresh);
     });
+    loadReport();
   }
 
   // 회원 삭제 state
@@ -212,7 +297,9 @@ export default function AdminResidentDetailPage() {
     );
   }
 
-  const { profile, active_rentals, past_rentals } = data;
+  const { profile, active_rentals } = data;
+  const historyRows = report?.rows ?? [];
+  const maxArCount = Math.max(1, ...(report?.arDistribution.map((d) => d.count) ?? [1]));
   const isCardMember = isMemberCardCode(profile.phone_number);
 
   function loadJelly() {
@@ -401,6 +488,101 @@ export default function AdminResidentDetailPage() {
                   </div>
                 </>
               )}
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* 학부모 상담용 독서 리포트 */}
+      <style>{`
+        @media print {
+          @page { size: A4; margin: 14mm; }
+          body.print-reading-report .admin-content > div > *:not(.reading-report-print) { display: none !important; }
+          body.print-reading-report .reading-report-print { border: none !important; box-shadow: none !important; }
+        }
+      `}</style>
+      <Card className="reading-report-print border-primary/30 bg-primary/[0.03]">
+        <CardHeader>
+          <CardTitle className="flex flex-wrap items-center gap-2 text-base">
+            <BarChart3 className="size-5 text-primary" />
+            학부모 상담용 독서 리포트
+            <span className="hidden print:inline text-sm font-normal text-muted-foreground">
+              — {profile.name}{profile.dong_ho ? ` (${profile.dong_ho})` : ""} · {new Date().toLocaleDateString("ko-KR", { timeZone: "Asia/Seoul" })} 기준
+            </span>
+            <div className="ml-auto flex gap-2 print:hidden">
+              <Button size="sm" variant="outline" onClick={copyCounselText} disabled={!report}>
+                {copied ? <Check className="size-4 mr-1 text-emerald-600" /> : <ClipboardCopy className="size-4 mr-1" />}
+                {copied ? "복사됨" : "상담 텍스트 복사"}
+              </Button>
+              <Button size="sm" variant="outline" onClick={printReport} disabled={!report}>
+                <Printer className="size-4 mr-1" />
+                리포트 인쇄
+              </Button>
+            </div>
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          {!report ? (
+            <div className="flex justify-center py-6">
+              <Loader2 className="size-5 animate-spin text-muted-foreground" />
+            </div>
+          ) : report.summary.total === 0 ? (
+            <p className="text-sm text-muted-foreground text-center py-4">아직 대여 기록이 없습니다.</p>
+          ) : (
+            <div className="space-y-5">
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                {[
+                  { label: "총 대여 권수", value: `${report.summary.total}권` },
+                  { label: "반납 완료", value: `${report.summary.returned}권` },
+                  { label: "평균 AR 레벨", value: report.avgArLevel != null ? report.avgArLevel.toFixed(1) : "-" },
+                  { label: "평균 대여 기간", value: report.summary.returned ? `${report.summary.avgDays}일` : "-" },
+                ].map((c) => (
+                  <div key={c.label} className="rounded-lg border bg-background p-3">
+                    <p className="text-xs text-muted-foreground">{c.label}</p>
+                    <p className="text-lg font-bold">{c.value}</p>
+                  </div>
+                ))}
+              </div>
+
+              <div className="grid md:grid-cols-2 gap-5">
+                <div>
+                  <p className="text-sm font-semibold mb-2">
+                    AR 레벨 분포
+                    {report.topArRange && (
+                      <span className="ml-2 text-xs font-normal text-muted-foreground">주로 읽은 구간: AR {report.topArRange}</span>
+                    )}
+                  </p>
+                  <div className="space-y-1.5">
+                    {report.arDistribution.map((d) => (
+                      <div key={d.label} className="flex items-center gap-2 text-sm">
+                        <span className="w-20 shrink-0 font-mono text-xs text-muted-foreground">{d.label}</span>
+                        <div className="flex-1 h-3 rounded bg-muted overflow-hidden">
+                          <div
+                            className="h-full bg-primary/70 print:bg-gray-500"
+                            style={{ width: `${(d.count / maxArCount) * 100}%` }}
+                          />
+                        </div>
+                        <span className="w-10 text-right text-xs">{d.count}권</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+                <div>
+                  <p className="text-sm font-semibold mb-2">최근 대여 도서</p>
+                  <ol className="space-y-1 text-sm">
+                    {report.recentBooks.map((b, i) => (
+                      <li key={i} className="flex items-center gap-2">
+                        <span className="w-5 shrink-0 text-xs text-muted-foreground">{i + 1}.</span>
+                        <span className="truncate flex-1">{b.title}</span>
+                        {b.ar_level != null && (
+                          <Badge variant="secondary" className="text-[0.65rem] px-1.5 py-0 font-mono">AR {fmtAr(b.ar_level)}</Badge>
+                        )}
+                        <span className="text-xs text-muted-foreground shrink-0">{b.rented_date}</span>
+                      </li>
+                    ))}
+                  </ol>
+                </div>
+              </div>
             </div>
           )}
         </CardContent>
@@ -618,19 +800,23 @@ export default function AdminResidentDetailPage() {
         </CardContent>
       </Card>
 
-      {/* 반납 이력 */}
+      {/* 전체 대여 이력 */}
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-base">
-            대출 이력
+            전체 대여 이력
             <span className="text-sm font-normal text-muted-foreground">
-              (최근 {past_rentals.length}건)
+              ({historyRows.length}건)
             </span>
           </CardTitle>
         </CardHeader>
         <CardContent>
-          {past_rentals.length === 0 ? (
-            <p className="text-sm text-muted-foreground text-center py-4">반납 이력이 없습니다.</p>
+          {!report ? (
+            <div className="flex justify-center py-6">
+              <Loader2 className="size-5 animate-spin text-muted-foreground" />
+            </div>
+          ) : historyRows.length === 0 ? (
+            <p className="text-sm text-muted-foreground text-center py-4">대여 이력이 없습니다.</p>
           ) : (
             <>
               <div className="hidden md:block">
@@ -638,33 +824,36 @@ export default function AdminResidentDetailPage() {
                   <TableHeader>
                     <TableRow>
                       <TableHead>도서명</TableHead>
-                      <TableHead>바코드</TableHead>
-                      <TableHead>대출일</TableHead>
-                      <TableHead>반납예정일</TableHead>
-                      <TableHead className="text-right">반납일</TableHead>
+                      <TableHead>AR</TableHead>
+                      <TableHead>대여일</TableHead>
+                      <TableHead>반납일</TableHead>
+                      <TableHead className="text-right">대여 기간</TableHead>
+                      <TableHead>상태</TableHead>
                       <TableHead className="w-12 text-right">삭제</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {past_rentals.map((r) => (
+                    {historyRows.map((r) => (
                       <TableRow
                         key={r.id}
                         className="cursor-pointer"
-                        onClick={() => router.push(`/admin/books/${r.book.id}`)}
+                        onClick={() => router.push(`/admin/books/${r.book_id}`)}
                       >
-                        <TableCell className="font-medium">{r.book.title}</TableCell>
-                        <TableCell className="text-muted-foreground font-mono text-sm">{r.book.barcode}</TableCell>
-                        <TableCell className="text-muted-foreground">
-                          {new Date(r.rented_at).toLocaleDateString("ko-KR", { timeZone: "Asia/Seoul" })}
+                        <TableCell className="font-medium max-w-[280px] truncate">{r.book.title}</TableCell>
+                        <TableCell className="font-mono text-sm text-muted-foreground">{fmtAr(r.book.ar_level)}</TableCell>
+                        <TableCell className="text-muted-foreground">{r.rented_date}</TableCell>
+                        <TableCell>{r.returned_date ?? <span className="text-blue-600 font-medium">대여중</span>}</TableCell>
+                        <TableCell className="text-right font-medium">{r.days}일</TableCell>
+                        <TableCell>
+                          <Badge variant="outline" className={HISTORY_STATUS_CLASS[r.status]}>
+                            {HISTORY_STATUS_LABEL[r.status]}
+                            {r.status === "overdue" ? ` ${r.overdue_days}일` : ""}
+                          </Badge>
                         </TableCell>
-                        <TableCell className="text-muted-foreground">
-                          {new Date(r.due_date).toLocaleDateString("ko-KR", { timeZone: "Asia/Seoul" })}
-                        </TableCell>
-                        <TableCell className="text-right">
-                          {r.returned_at ? new Date(r.returned_at).toLocaleDateString("ko-KR", { timeZone: "Asia/Seoul" }) : "-"}
-                        </TableCell>
-                        <TableCell className="text-right">
-                          <DeleteRentalButton rentalId={r.id} bookTitle={r.book.title} onDeleted={reloadDetail} />
+                        <TableCell className="text-right" onClick={(e) => e.stopPropagation()}>
+                          {r.returned_date && (
+                            <DeleteRentalButton rentalId={r.id} bookTitle={r.book.title} onDeleted={reloadDetail} />
+                          )}
                         </TableCell>
                       </TableRow>
                     ))}
@@ -672,23 +861,28 @@ export default function AdminResidentDetailPage() {
                 </Table>
               </div>
               <div className="md:hidden space-y-2">
-                {past_rentals.map((r) => (
+                {historyRows.map((r) => (
                   <div
                     key={r.id}
                     className="border rounded-lg p-3 space-y-1 cursor-pointer hover:bg-muted/50"
-                    onClick={() => router.push(`/admin/books/${r.book.id}`)}
+                    onClick={() => router.push(`/admin/books/${r.book_id}`)}
                   >
-                    <div className="flex items-center justify-between">
+                    <div className="flex items-center justify-between gap-2">
                       <span className="text-sm font-medium truncate">{r.book.title}</span>
-                      <span className="text-xs text-muted-foreground shrink-0 ml-2">
-                        반납: {r.returned_at ? new Date(r.returned_at).toLocaleDateString("ko-KR", { timeZone: "Asia/Seoul" }) : "-"}
-                      </span>
+                      <Badge variant="outline" className={HISTORY_STATUS_CLASS[r.status]}>
+                        {HISTORY_STATUS_LABEL[r.status]}
+                        {r.status === "overdue" ? ` ${r.overdue_days}일` : ""}
+                      </Badge>
                     </div>
                     <div className="flex items-center justify-between gap-2">
                       <p className="text-xs text-muted-foreground">
-                        {r.book.barcode} · {new Date(r.rented_at).toLocaleDateString("ko-KR", { timeZone: "Asia/Seoul" })} ~ {new Date(r.due_date).toLocaleDateString("ko-KR", { timeZone: "Asia/Seoul" })}
+                        AR {fmtAr(r.book.ar_level)} · {r.rented_date} ~ {r.returned_date ?? "대여중"} · <span className="text-foreground font-medium">{r.days}일</span>
                       </p>
-                      <DeleteRentalButton rentalId={r.id} bookTitle={r.book.title} onDeleted={reloadDetail} />
+                      {r.returned_date && (
+                        <span onClick={(e) => e.stopPropagation()}>
+                          <DeleteRentalButton rentalId={r.id} bookTitle={r.book.title} onDeleted={reloadDetail} />
+                        </span>
+                      )}
                     </div>
                   </div>
                 ))}

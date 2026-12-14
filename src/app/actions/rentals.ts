@@ -1076,7 +1076,9 @@ export async function sendOverdueNotification(rentalId: string, type: '7day' | '
 }
 
 // 주민 셀프 대출
-export async function selfCheckout(barcode: string): Promise<ActionResult<{ book_title: string; due_date: string }>> {
+export async function selfCheckout(
+  barcode: string
+): Promise<ActionResult<{ book_title: string; due_date: string; previously_rented_at?: string }>> {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return { success: false, error: '로그인이 필요합니다.' }
@@ -1120,6 +1122,20 @@ export async function selfCheckout(barcode: string): Promise<ActionResult<{ book
     return { success: false, error: `1인당 최대 ${maxRentals}권까지 대출 가능합니다.` }
   }
 
+  // 이전 대여 이력 확인 (같은 도서 또는 같은 제목의 다른 복본)
+  let previouslyRentedAt: string | undefined
+  const { data: prevRentals } = await supabaseAdmin
+    .from('rentals')
+    .select('rented_at, books!inner(title)')
+    .eq('user_id', user.id)
+    .not('returned_at', 'is', null)
+    .ilike('books.title', book.title.trim())
+    .order('rented_at', { ascending: false })
+    .limit(1)
+  if (prevRentals && prevRentals.length > 0 && prevRentals[0].rented_at) {
+    previouslyRentedAt = prevRentals[0].rented_at
+  }
+
   const rentalDays = book.rental_days ?? defaultRentalDays
   const dueDateStr = getKSTDateAfterDays(rentalDays)
 
@@ -1140,7 +1156,11 @@ export async function selfCheckout(barcode: string): Promise<ActionResult<{ book
 
   return {
     success: true,
-    data: { book_title: book.title, due_date: dueDateStr },
+    data: {
+      book_title: book.title,
+      due_date: dueDateStr,
+      previously_rented_at: previouslyRentedAt,
+    },
   }
 }
 

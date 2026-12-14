@@ -3,45 +3,49 @@
 import { useState, useEffect } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Menu, X, LogOut, LayoutDashboard, BookPlus, BookCheck, BookDown, Settings, Trash2, AlertTriangle, Library, Users, Trophy, ClipboardCheck, Barcode, UserCircle, Megaphone, Sticker, FileText, UserPlus, CalendarRange, Newspaper, Receipt, UserRound, QrCode, ArrowRightLeft, FolderOpen, Archive } from "lucide-react";
+import { Menu, X, LogOut, LayoutDashboard, BookPlus, BookCheck, BookDown, Settings, Trash2, AlertTriangle, Library, Users, Trophy, ClipboardCheck, Barcode, UserCircle, Megaphone, Sticker, FileText, UserPlus, CalendarRange, Newspaper, Receipt, UserRound, QrCode, ArrowRightLeft, FolderOpen, Archive, History, ChevronDown, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { adminSignOut, getCurrentUser } from "@/app/actions/auth";
 import { getPublicSettings } from "@/app/actions/settings";
 import { cn } from "@/lib/utils";
 
-type NavItem = { type?: "link"; href: string; label: string; icon: typeof LayoutDashboard; exact?: boolean } | { type: "divider" };
+type NavLinkItem = { type?: "link"; href: string; label: string; icon: typeof LayoutDashboard; exact?: boolean };
+type NavItem = NavLinkItem | { type: "divider" };
 
-const navItems: NavItem[] = [
+// 선생님 실무 핵심 메뉴 (항상 표시)
+const coreNavItems: NavItem[] = [
   { href: "/admin", label: "대시보드", icon: LayoutDashboard, exact: true },
   { type: "divider" },
-  { href: "/admin/residents", label: "회원 목록", icon: Users },
-  { href: "/admin/rankings", label: "랭킹", icon: Trophy },
-  { href: "/admin/reports", label: "독서록", icon: FileText },
+  { href: "/admin/rentals", label: "대여중 도서", icon: BookCheck, exact: true },
+  { href: "/admin/rentals/history", label: "대여 이력", icon: History },
+  { href: "/admin/returns", label: "반납 내역", icon: ClipboardCheck },
+  { href: "/admin/overdue", label: "연체 내역", icon: AlertTriangle },
+  { href: "/admin/checkout", label: "대출", icon: BookCheck },
+  { href: "/admin/return", label: "반납", icon: BookDown },
   { type: "divider" },
   { href: "/admin/books", label: "전체 도서", icon: Library, exact: true },
-  { href: "/admin/rentals", label: "대여중 도서", icon: BookCheck, exact: true },
-  { href: "/admin/rentals/period", label: "기간별 대여", icon: CalendarRange },
   { href: "/admin/books/new", label: "도서 등록", icon: BookPlus },
+  { href: "/admin/books/barcodes", label: "바코드 생성", icon: Barcode },
+  { type: "divider" },
+  { href: "/admin/residents", label: "회원 목록", icon: Users },
+  { href: "/admin/manage", label: "관리", icon: Settings },
+];
+
+// 자주 쓰지 않는 부가 메뉴 (기본 접힘)
+const extraNavItems: NavLinkItem[] = [
+  { href: "/admin/rentals/period", label: "기간별 대여", icon: CalendarRange },
   { href: "/admin/books/move", label: "책장 이동", icon: ArrowRightLeft },
   { href: "/admin/books/disposal", label: "폐기 도서", icon: Archive },
-  { type: "divider" },
-  { href: "/admin/checkout", label: "대출", icon: BookCheck },
+  { href: "/admin/deletions", label: "도서 삭제내역", icon: Trash2 },
   { href: "/admin/guest-checkout", label: "비회원 대출", icon: UserPlus },
   { href: "/admin/guests", label: "비회원 목록", icon: UserRound },
-  { type: "divider" },
-  { href: "/admin/return", label: "반납", icon: BookDown },
-  { href: "/admin/returns", label: "반납 내역", icon: ClipboardCheck },
-  { type: "divider" },
-  { href: "/admin/overdue", label: "연체 내역", icon: AlertTriangle },
-  { href: "/admin/deletions", label: "도서 삭제내역", icon: Trash2 },
-  { type: "divider" },
+  { href: "/admin/rankings", label: "랭킹", icon: Trophy },
+  { href: "/admin/reports", label: "독서록", icon: FileText },
   { href: "/admin/notices", label: "공지사항", icon: Megaphone },
   { href: "/admin/files", label: "자료실", icon: FolderOpen },
-  { href: "/admin/books/barcodes", label: "바코드 생성", icon: Barcode },
   { href: "/admin/books/logo-print", label: "로고 인쇄", icon: Sticker },
   { href: "/admin/new-arrivals", label: "월별 신간", icon: Newspaper },
   { href: "/admin/receipts", label: "구매 영수증", icon: Receipt },
-  { href: "/admin/manage", label: "관리", icon: Settings },
 ];
 
 // QR 회원카드 운영(유치원 등) 시 회원 목록 아래에 노출
@@ -55,6 +59,8 @@ export function AdminSidebar() {
   const [adminName, setAdminName] = useState<string>("");
   const [qrMode, setQrMode] = useState(false);
   const pathname = usePathname();
+  const isExtraActive = extraNavItems.some((item) => pathname === item.href || pathname.startsWith(item.href + "/"));
+  const [extraOpen, setExtraOpen] = useState(isExtraActive);
 
   useEffect(() => {
     getCurrentUser().then((u) => {
@@ -67,14 +73,46 @@ export function AdminSidebar() {
     (p) => pathname === p || pathname.startsWith(p + "/")
   );
 
-  // 페이지 이동 시 드로어 닫기
-  useEffect(() => {
-    setOpen(false);
-  }, [pathname]);
-
   const items = qrMode
-    ? navItems.flatMap((item) => ("href" in item && item.href === "/admin/residents" ? [item, qrCardItem] : [item]))
-    : navItems;
+    ? coreNavItems.flatMap((item) => ("href" in item && item.href === "/admin/residents" ? [item, qrCardItem] : [item]))
+    : coreNavItems;
+
+  const renderExtraSection = (closeDrawer: boolean) => (
+    <>
+      <li className="my-1 mx-4 border-t" />
+      <li>
+        <button
+          type="button"
+          onClick={() => setExtraOpen((v) => !v)}
+          className="flex w-full items-center justify-between px-4 py-2.5 text-sm text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
+        >
+          <span>기타 메뉴 ({extraNavItems.length})</span>
+          {extraOpen || isExtraActive ? <ChevronDown className="size-4" /> : <ChevronRight className="size-4" />}
+        </button>
+      </li>
+      {(extraOpen || isExtraActive) &&
+        extraNavItems.map((item) => {
+          const isActive = pathname === item.href || pathname.startsWith(item.href + "/");
+          return (
+            <li key={item.href}>
+              <Link
+                href={item.href}
+                onClick={closeDrawer ? () => setOpen(false) : undefined}
+                className={cn(
+                  "flex items-center gap-2.5 pl-6 pr-4 py-2 text-sm transition-colors",
+                  isActive
+                    ? "bg-primary/10 text-primary font-medium"
+                    : "text-muted-foreground hover:bg-muted hover:text-foreground"
+                )}
+              >
+                <item.icon className="size-4" />
+                {item.label}
+              </Link>
+            </li>
+          );
+        })}
+    </>
+  );
 
   const navContent = (
     <>
@@ -102,6 +140,7 @@ export function AdminSidebar() {
             </li>
           );
         })}
+        {renderExtraSection(true)}
       </ul>
       <div className="shrink-0 border-t p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
         <form action={adminSignOut}>
@@ -205,6 +244,7 @@ export function AdminSidebar() {
                 </li>
               );
             })}
+            {renderExtraSection(false)}
           </ul>
         </nav>
       )}

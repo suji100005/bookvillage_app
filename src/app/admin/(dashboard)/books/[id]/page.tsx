@@ -37,6 +37,7 @@ import {
   X,
   Trash2,
   AlertCircle,
+  Search,
 } from "lucide-react";
 import { getBookById, setBookFeatured, unsetBookFeatured, updateBook, deleteBook } from "@/app/actions/books";
 import { getBookRentals } from "@/app/actions/rentals";
@@ -47,6 +48,20 @@ import type { Book } from "@/types";
 
 type BookDetail = Book & { avg_rating: number | null; review_count: number; featured_until?: string | null; created_by_name?: string | null };
 type RentalRecord = Awaited<ReturnType<typeof getBookRentals>>[number] & { user_id?: string };
+type CoverCandidate = { source: string; title: string; authors: string; cover_url: string; isbn: string };
+
+function calcRentalDays(rentedAt: string, returnedAt: string | null): number {
+  const start = new Date(rentedAt).getTime();
+  const end = returnedAt ? new Date(returnedAt).getTime() : Date.now();
+  return Math.max(1, Math.ceil((end - start) / 86400000));
+}
+
+function getOverdueDays(dueDate: string): number {
+  const todayStr = new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Seoul" });
+  const due = new Date(`${dueDate}T00:00:00+09:00`).getTime();
+  const today = new Date(`${todayStr}T00:00:00+09:00`).getTime();
+  return Math.floor((today - due) / 86400000);
+}
 
 export default function AdminBookDetailPage() {
   const router = useRouter();
@@ -66,6 +81,9 @@ export default function AdminBookDetailPage() {
   const [editError, setEditError] = useState("");
   const [isSaving, startSave] = useTransition();
   const editFileRef = useRef<HTMLInputElement>(null);
+  const [coverCandidates, setCoverCandidates] = useState<CoverCandidate[]>([]);
+  const [isSearchingCover, setIsSearchingCover] = useState(false);
+  const [coverSearchDone, setCoverSearchDone] = useState(false);
 
   // 삭제 다이얼로그 (유치원 모드: 대출 중인 책도 분실로 처리해 삭제)
   const [deleteOpen, setDeleteOpen] = useState(false);
@@ -105,7 +123,27 @@ export default function AdminBookDetailPage() {
       cover_image: book.cover_image || "",
     });
     setEditError("");
+    setCoverCandidates([]);
+    setCoverSearchDone(false);
     setEditOpen(true);
+  }
+
+  async function handleSearchCovers() {
+    if (!ef.title.trim()) return;
+    setIsSearchingCover(true);
+    setCoverSearchDone(false);
+    try {
+      const qs = new URLSearchParams({ title: ef.title.trim(), author: ef.author.trim() });
+      const res = await fetch(`/api/books/cover-search?${qs.toString()}`);
+      const json = await res.json();
+      setCoverCandidates(json.candidates ?? []);
+      setCoverSearchDone(true);
+    } catch {
+      setCoverCandidates([]);
+      setCoverSearchDone(true);
+    } finally {
+      setIsSearchingCover(false);
+    }
   }
 
   async function handleEditUpload(e: React.ChangeEvent<HTMLInputElement>) {
@@ -359,64 +397,80 @@ export default function AdminBookDetailPage() {
                   <TableHeader>
                     <TableRow>
                       <TableHead>대출자</TableHead>
-                      <TableHead>동/호수</TableHead>
+                      <TableHead>반/소속</TableHead>
                       <TableHead>대출일</TableHead>
                       <TableHead>반납예정일</TableHead>
-                      <TableHead className="text-right">반납일</TableHead>
+                      <TableHead>대여 기간</TableHead>
+                      <TableHead className="text-right">반납일 / 상태</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {rentals.map((r) => (
-                      <TableRow key={r.id}>
-                        <TableCell
-                          className="font-medium text-primary cursor-pointer hover:underline"
-                          onClick={() => r.user_id && router.push(`/admin/residents/${r.user_id}`)}
-                        >
-                          {r.user.name} ({r.user.dong_ho})
-                        </TableCell>
-                        <TableCell className="text-muted-foreground">{r.user.dong_ho}</TableCell>
-                        <TableCell className="text-muted-foreground">
-                          {new Date(r.rented_at).toLocaleDateString("ko-KR")}
-                        </TableCell>
-                        <TableCell className="text-muted-foreground">
-                          {new Date(r.due_date).toLocaleDateString("ko-KR")}
-                        </TableCell>
-                        <TableCell className="text-right">
-                          {r.returned_at ? (
-                            new Date(r.returned_at).toLocaleDateString("ko-KR")
-                          ) : (
-                            <Badge variant="secondary">대출 중</Badge>
-                          )}
-                        </TableCell>
-                      </TableRow>
-                    ))}
+                    {rentals.map((r) => {
+                      const days = calcRentalDays(r.rented_at, r.returned_at);
+                      const overdueDays = r.returned_at ? 0 : getOverdueDays(r.due_date);
+                      return (
+                        <TableRow key={r.id}>
+                          <TableCell
+                            className="font-medium text-primary cursor-pointer hover:underline"
+                            onClick={() => r.user_id && router.push(`/admin/residents/${r.user_id}`)}
+                          >
+                            {r.user.name}
+                          </TableCell>
+                          <TableCell className="text-muted-foreground">{r.user.dong_ho}</TableCell>
+                          <TableCell className="text-muted-foreground">
+                            {new Date(r.rented_at).toLocaleDateString("ko-KR")}
+                          </TableCell>
+                          <TableCell className="text-muted-foreground">
+                            {new Date(r.due_date).toLocaleDateString("ko-KR")}
+                          </TableCell>
+                          <TableCell className="text-muted-foreground">
+                            {r.returned_at ? `${days}일` : `${days}일째`}
+                          </TableCell>
+                          <TableCell className="text-right">
+                            {r.returned_at ? (
+                              new Date(r.returned_at).toLocaleDateString("ko-KR")
+                            ) : overdueDays > 0 ? (
+                              <Badge variant="destructive">{overdueDays}일 연체</Badge>
+                            ) : (
+                              <Badge variant="secondary">대출 중</Badge>
+                            )}
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })}
                   </TableBody>
                 </Table>
               </div>
               {/* Mobile cards */}
               <div className="md:hidden space-y-2">
-                {rentals.map((r) => (
-                  <div key={r.id} className="border rounded-lg p-3 space-y-1">
-                    <div className="flex items-center justify-between">
-                      <span
-                        className="text-sm font-medium text-primary cursor-pointer hover:underline"
-                        onClick={() => r.user_id && router.push(`/admin/residents/${r.user_id}`)}
-                      >
-                        {r.user.name} ({r.user.dong_ho})
-                      </span>
-                      {r.returned_at ? (
-                        <span className="text-xs text-muted-foreground">
-                          반납: {new Date(r.returned_at).toLocaleDateString("ko-KR")}
+                {rentals.map((r) => {
+                  const days = calcRentalDays(r.rented_at, r.returned_at);
+                  const overdueDays = r.returned_at ? 0 : getOverdueDays(r.due_date);
+                  return (
+                    <div key={r.id} className="border rounded-lg p-3 space-y-1">
+                      <div className="flex items-center justify-between">
+                        <span
+                          className="text-sm font-medium text-primary cursor-pointer hover:underline"
+                          onClick={() => r.user_id && router.push(`/admin/residents/${r.user_id}`)}
+                        >
+                          {r.user.name} ({r.user.dong_ho})
                         </span>
-                      ) : (
-                        <Badge variant="secondary" className="text-xs">대출 중</Badge>
-                      )}
+                        {r.returned_at ? (
+                          <span className="text-xs text-muted-foreground">
+                            반납: {new Date(r.returned_at).toLocaleDateString("ko-KR")} ({days}일)
+                          </span>
+                        ) : overdueDays > 0 ? (
+                          <Badge variant="destructive" className="text-xs">{overdueDays}일 연체</Badge>
+                        ) : (
+                          <Badge variant="secondary" className="text-xs">대출 중 ({days}일째)</Badge>
+                        )}
+                      </div>
+                      <p className="text-xs text-muted-foreground">
+                        {new Date(r.rented_at).toLocaleDateString("ko-KR")} ~ {new Date(r.due_date).toLocaleDateString("ko-KR")}
+                      </p>
                     </div>
-                    <p className="text-xs text-muted-foreground">
-                      {r.user.dong_ho} · {new Date(r.rented_at).toLocaleDateString("ko-KR")} ~ {new Date(r.due_date).toLocaleDateString("ko-KR")}
-                    </p>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </>
           )}
@@ -497,8 +551,19 @@ export default function AdminBookDetailPage() {
                   </button>
                 )}
                 {ef.cover_image && (
-                  <Button variant="ghost" size="sm" className="text-xs h-7" onClick={() => editFileRef.current?.click()} disabled={isUploading}>변경</Button>
+                  <Button variant="ghost" size="sm" className="text-xs h-7" onClick={() => editFileRef.current?.click()} disabled={isUploading}>직접 업로드</Button>
                 )}
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="text-xs h-7 px-2"
+                  onClick={handleSearchCovers}
+                  disabled={isSearchingCover || !ef.title.trim()}
+                >
+                  {isSearchingCover ? <Loader2 className="size-3 mr-1 animate-spin" /> : <Search className="size-3 mr-1" />}
+                  표지 검색
+                </Button>
               </div>
               {/* 기본 정보 */}
               <div className="flex-1 space-y-2.5 min-w-0">
@@ -516,6 +581,56 @@ export default function AdminBookDetailPage() {
                 </div>
               </div>
             </div>
+
+            {/* 표지 자동 검색 결과 */}
+            {(isSearchingCover || coverSearchDone) && (
+              <div className="rounded-lg border bg-muted/30 p-3 space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-medium text-muted-foreground">
+                    표지 검색 결과 (클릭하면 적용)
+                  </span>
+                  <button
+                    type="button"
+                    className="text-xs text-muted-foreground hover:text-foreground"
+                    onClick={() => { setCoverCandidates([]); setCoverSearchDone(false); }}
+                  >
+                    닫기
+                  </button>
+                </div>
+                {isSearchingCover ? (
+                  <div className="flex items-center justify-center py-4 text-xs text-muted-foreground gap-2">
+                    <Loader2 className="size-4 animate-spin" />
+                    표지를 찾는 중...
+                  </div>
+                ) : coverCandidates.length === 0 ? (
+                  <p className="text-xs text-muted-foreground text-center py-3">
+                    검색된 표지가 없습니다. 직접 업로드해 주세요.
+                  </p>
+                ) : (
+                  <div className="grid grid-cols-4 gap-2 max-h-48 overflow-y-auto">
+                    {coverCandidates.map((c) => {
+                      const selected = ef.cover_image === c.cover_url;
+                      return (
+                        <button
+                          key={c.cover_url}
+                          type="button"
+                          onClick={() => setEf((p) => ({ ...p, cover_image: c.cover_url }))}
+                          className={`flex flex-col items-center gap-1 rounded border p-1 text-left transition-colors ${
+                            selected ? "border-primary bg-primary/10 ring-1 ring-primary" : "bg-background hover:border-primary/50"
+                          }`}
+                          title={`${c.title} (${c.authors || "-"}) - ${c.source}`}
+                        >
+                          <img src={c.cover_url} alt={c.title} className="w-full h-20 object-cover rounded-sm" />
+                          <span className="text-[10px] leading-tight line-clamp-1 w-full text-center text-muted-foreground">
+                            {c.source}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
 
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1">

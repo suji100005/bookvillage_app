@@ -118,12 +118,12 @@ export function BooksClient() {
               도서명을 검색해 주세요
             </p>
             <p className="text-[clamp(0.95rem,2.2vw,1.3rem)] text-center leading-relaxed">
-              찾으시는 책의 제목이나 저자를 입력하세요.<br />
-              예) <span className="text-primary font-medium">전천당</span>, <span className="text-primary font-medium">설민석 한국사</span>, <span className="text-primary font-medium">강아지똥</span>
+              찾으시는 영어 원서의 제목이나 저자를 입력하세요.<br />
+              예) <span className="text-primary font-medium">Fly Guy</span>, <span className="text-primary font-medium">Pete the Cat</span>, <span className="text-primary font-medium">Magic Tree House</span>
             </p>
             {/* 예시 칩: 누르면 바로 검색 */}
             <div className="flex flex-wrap justify-center gap-2 mt-1">
-              {["전천당", "설민석", "그리스로마신화", "why"].map((ex) => (
+              {["Fly Guy", "Pete the Cat", "Nate the Great", "Magic Tree House", "Curious George"].map((ex) => (
                 <button
                   key={ex}
                   onClick={() => setSearch(ex)}

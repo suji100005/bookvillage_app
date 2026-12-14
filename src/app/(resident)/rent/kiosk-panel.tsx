@@ -37,7 +37,7 @@ type Rented = { barcode: string; title: string; due_date: string };
 type Returned = { title: string; borrower?: string; overdue?: boolean; notRented?: boolean };
 type Candidate = { id: string; name: string; group: string };
 type NextMember = Candidate & { index: number; total: number };
-type Message = { type: "success" | "error"; text: string } | null;
+type Message = { type: "success" | "warning" | "error"; text: string } | null;
 type Phase = "loading" | "home" | "login" | "member" | "return" | "bye";
 
 
@@ -249,6 +249,15 @@ export function KioskPanel({
     if (result.success && result.data) {
       setJustBorrowed((prev) => [...prev, code]);
       setRentals(await getMyActiveRentals());
+      if (result.data.previously_rented_at) {
+        const prevDate = new Date(result.data.previously_rented_at).toLocaleDateString("ko-KR", {
+          month: "numeric",
+          day: "numeric",
+        });
+        const warnText = `「${result.data.book_title}」 대출 완료 · 이전(${prevDate})에 빌렸던 책이에요!`;
+        showMessage({ type: "warning", text: warnText }, 6000);
+        return { tone: "info", title: result.data.book_title, message: `대출 완료 (이전 ${prevDate}에 빌렸던 책)` };
+      }
       showMessage({ type: "success", text: `「${result.data.book_title}」 대출 완료!` });
       return { tone: "ok", title: result.data.book_title, message: "대출 완료!" };
     }
@@ -392,7 +401,11 @@ export function KioskPanel({
       ) : message ? (
         <div
           className={`w-full flex items-center gap-3 rounded-[1.25rem] px-6 py-4 text-[clamp(1.1rem,2.8vw,1.5rem)] font-bold ${
-            message.type === "success" ? "bg-primary text-primary-foreground" : "bg-destructive/10 text-destructive ring-1 ring-destructive/30"
+            message.type === "success"
+              ? "bg-primary text-primary-foreground"
+              : message.type === "warning"
+                ? "bg-amber-100 text-amber-950 ring-2 ring-amber-400"
+                : "bg-destructive/10 text-destructive ring-1 ring-destructive/30"
           }`}
         >
           {message.type === "success" ? (
