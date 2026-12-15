@@ -93,7 +93,6 @@ function buildReturnRequestText(g: StudentGroup, academy: string): string {
   lines.push(`■ 미반납 도서 (${g.items.length}권)`);
   g.items.forEach((it, i) => {
     lines.push(`${i + 1}. ${it.book.title}`);
-    lines.push(`   - 대여일: ${toDate(it.rented_at)}`);
   });
   lines.push("");
   lines.push("다른 친구들도 함께 읽을 수 있도록 다음 수업 시간에 가방에 챙겨 보내주시면 감사하겠습니다.");
