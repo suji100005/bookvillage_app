@@ -1,27 +1,14 @@
 "use client";
 
-import { useState, useEffect } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ScanBarcode, BookOpen, User } from "lucide-react";
+import { ScanBarcode, BookOpen } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { getMyNotificationCount } from "@/app/actions/rentals";
-import { getUnreadNoticeCount } from "@/app/actions/notices";
 
 export function BottomNav() {
   const pathname = usePathname();
   const isRentActive = pathname.startsWith("/rent");
   const isBooksActive = pathname.startsWith("/books");
-  const isMypageActive = pathname.startsWith("/mypage");
-  const [notifCount, setNotifCount] = useState(0);
-  const [noticeCount, setNoticeCount] = useState(0);
-
-  useEffect(() => {
-    getMyNotificationCount().then(setNotifCount).catch(() => {});
-    getUnreadNoticeCount().then(setNoticeCount).catch(() => {});
-  }, [pathname]);
-
-  const totalBadge = notifCount + noticeCount;
 
   return (
     <nav className="shrink-0 border-t bg-card relative">
@@ -71,28 +58,6 @@ export function BottomNav() {
           </Link>
         </li>
 
-        {/* 내 서재 */}
-        <li className="flex-1">
-          <Link
-            href="/mypage"
-            className={cn(
-              "flex flex-col items-center gap-[0.3vh] py-[1.5vh] transition-colors relative",
-              isMypageActive
-                ? "text-primary font-semibold"
-                : "text-muted-foreground"
-            )}
-          >
-            <div className="relative">
-              <User className="size-[clamp(1.4rem,3.2vw,2.2rem)]" />
-              {totalBadge > 0 && (
-                <span className="absolute -top-1.5 -right-2.5 min-w-[1.1rem] h-[1.1rem] flex items-center justify-center rounded-full bg-destructive text-destructive-foreground text-[0.6rem] font-bold px-1">
-                  {totalBadge > 9 ? "9+" : totalBadge}
-                </span>
-              )}
-            </div>
-            <span className="text-[clamp(0.8rem,1.8vw,1.1rem)]">내 서재</span>
-          </Link>
-        </li>
       </ul>
     </nav>
   );

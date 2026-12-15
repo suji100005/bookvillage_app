@@ -1183,13 +1183,6 @@ export default function RentPage() {
                   </ul>
                 </div>
 
-                <div className="w-full max-w-md flex items-center justify-center gap-2 bg-primary-foreground/20 rounded-full px-5 py-3">
-                  <Candy className="size-[clamp(1.2rem,2.8vw,1.5rem)] text-yellow-300 shrink-0" />
-                  <span className="text-[clamp(1rem,2.3vw,1.3rem)] font-bold text-yellow-300 text-center">
-                    반납 완료 시 젤리 10개가 지급돼요!
-                  </span>
-                </div>
-
                 <p className="text-[clamp(1rem,2.2vw,1.3rem)] text-primary-foreground/80 text-center">
                   위 주의사항에 동의하고 대여하시겠습니까?
                 </p>
@@ -1236,12 +1229,6 @@ export default function RentPage() {
                 <p className="text-[clamp(1rem,2.2vw,1.3rem)] text-primary-foreground/80">
                   반납 예정일: <strong className="text-primary-foreground">{checkoutResult.due_date}</strong>
                 </p>
-                <div className="flex items-center gap-2 bg-primary-foreground/20 rounded-full px-5 py-2 mt-1">
-                  <Candy className="size-[clamp(1.2rem,2.8vw,1.5rem)] text-yellow-300" />
-                  <span className="text-[clamp(1.05rem,2.4vw,1.35rem)] font-bold text-yellow-300">
-                    반납하면 젤리 10개 지급!
-                  </span>
-                </div>
               </div>
               <Button
                 className="w-full max-w-xs h-[clamp(3.5rem,7vh,4.5rem)] text-[clamp(1.1rem,2.5vw,1.4rem)] bg-primary-foreground text-primary hover:bg-primary-foreground/90 font-bold mt-4"

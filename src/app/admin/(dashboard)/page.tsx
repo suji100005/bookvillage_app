@@ -280,10 +280,6 @@ export default function AdminDashboardPage() {
                 <PenLine className="size-4" />
                 독서록 작성자
               </TabsTrigger>
-              <TabsTrigger value="jelly" className="gap-1.5">
-                <Candy className="size-4" />
-                젤리 랭킹
-              </TabsTrigger>
             </TabsList>
 
             <TabsContent value="readers">
@@ -436,49 +432,6 @@ export default function AdminDashboardPage() {
               </Card>
             </TabsContent>
 
-            <TabsContent value="jelly">
-              <Card>
-                <CardHeader>
-                  <CardTitle className="text-base">
-                    젤리 랭킹 TOP 10
-                  </CardTitle>
-                </CardHeader>
-                <CardContent>
-                  {jellyRanking.length === 0 ? (
-                    <p className="text-sm text-muted-foreground text-center py-8">
-                      젤리 적립 기록이 없습니다.
-                    </p>
-                  ) : (
-                    <Table>
-                      <TableHeader>
-                        <TableRow>
-                          <TableHead className="w-16">순위</TableHead>
-                          <TableHead>이름</TableHead>
-                          <TableHead className="hidden sm:table-cell">동/호수</TableHead>
-                          <TableHead className="text-right">잔액</TableHead>
-                          <TableHead className="text-right">총 획득</TableHead>
-                        </TableRow>
-                      </TableHeader>
-                      <TableBody>
-                        {jellyRanking.map((item, i) => (
-                          <TableRow
-                            key={item.user_id}
-                            className="cursor-pointer hover:bg-muted/50"
-                            onClick={() => router.push(`/admin/residents/${item.user_id}`)}
-                          >
-                            <TableCell>{getRankBadge(i + 1)}</TableCell>
-                            <TableCell className="font-medium text-primary">{item.name}</TableCell>
-                            <TableCell className="hidden sm:table-cell text-muted-foreground">{item.dong_ho}</TableCell>
-                            <TableCell className="text-right font-semibold text-yellow-600">{item.balance}</TableCell>
-                            <TableCell className="text-right text-muted-foreground">{item.total_earned}</TableCell>
-                          </TableRow>
-                        ))}
-                      </TableBody>
-                    </Table>
-                  )}
-                </CardContent>
-              </Card>
-            </TabsContent>
           </Tabs>
 
           {/* 연체 현황 */}

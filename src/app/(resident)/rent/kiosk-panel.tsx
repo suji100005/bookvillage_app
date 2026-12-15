@@ -31,15 +31,31 @@ import {
   getKioskNextMember,
 } from "@/app/actions/member-cards";
 import { getCurrentUser } from "@/app/actions/auth";
-import { selfCheckout, kioskReturn, getMyActiveRentals } from "@/app/actions/rentals";
+import {
+  selfCheckout,
+  kioskReturn,
+  getMyRentalHistory,
+  checkMyPreviousRental,
+  type MyRentalHistoryItem,
+} from "@/app/actions/rentals";
 
-type Rented = { barcode: string; title: string; due_date: string };
+type Rented = MyRentalHistoryItem;
+// 재대여 확인 창: 예전에 빌렸던 책(같은 바코드 또는 제목이 똑같은 책)
+type ReRentAsk = { code: string; title: string; rentedAt: string; sameBarcode: boolean };
 type Returned = { title: string; borrower?: string; overdue?: boolean; notRented?: boolean };
 type Candidate = { id: string; name: string; group: string };
 type NextMember = Candidate & { index: number; total: number };
 type Message = { type: "success" | "warning" | "error"; text: string } | null;
 type Phase = "loading" | "home" | "login" | "member" | "return" | "bye";
 
+
+// 2026.12.15 / 짧게: 25.12.15
+function formatKDate(iso: string, short = false) {
+  const d = new Date(iso);
+  const parts = d.toLocaleDateString("sv-SE", { timeZone: "Asia/Seoul" }).split("-");
+  const [y, m, day] = parts;
+  return `${short ? y.slice(2) : y}.${Number(m)}.${Number(day)}`;
+}
 
 function kstToday() {
   return new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Seoul" });
@@ -82,6 +98,11 @@ export function KioskPanel({
   const [cameraOn, setCameraOn] = useState(false);
   // 같은 요일 반의 다음 학생 (하루치 대출을 연달아 처리)
   const [nextMember, setNextMember] = useState<NextMember | null>(null);
+  const [reRentAsk, setReRentAsk] = useState<ReRentAsk | null>(null);
+  const reRentRef = useRef<ReRentAsk | null>(null);
+  useEffect(() => {
+    reRentRef.current = reRentAsk;
+  }, [reRentAsk]);
 
   const nameInputRef = useRef<HTMLInputElement>(null);
   const busyRef = useRef(false);
@@ -101,6 +122,7 @@ export function KioskPanel({
   const goHome = useCallback(() => {
     setCameraOn(false);
     setNextMember(null);
+    setReRentAsk(null);
     setPhase("home");
     setMemberName("");
     setRentals([]);
@@ -117,11 +139,12 @@ export function KioskPanel({
     setJustBorrowed([]);
     setCandidates([]);
     setNameQuery("");
+    setReRentAsk(null);
     setRemaining(logoutSec);
     setPhase("member");
     showMessage(null);
     setNextMember(null);
-    const [list, next] = await Promise.all([getMyActiveRentals(), getKioskNextMember()]);
+    const [list, next] = await Promise.all([getMyRentalHistory(), getKioskNextMember()]);
     setRentals(list);
     setNextMember(next);
   }
@@ -132,7 +155,7 @@ export function KioskPanel({
       if (u && u.role === "resident") {
         setMemberName(u.name);
         setPhase("member");
-        const [list, next] = await Promise.all([getMyActiveRentals(), getKioskNextMember()]);
+        const [list, next] = await Promise.all([getMyRentalHistory(), getKioskNextMember()]);
         setRentals(list);
         setNextMember(next);
         return;
@@ -152,6 +175,7 @@ export function KioskPanel({
     setRentals([]);
     setJustBorrowed([]);
     setNextMember(null);
+    setReRentAsk(null);
     setNameQuery("");
     setCandidates([]);
     setRemaining(logoutSec);
@@ -240,30 +264,48 @@ export function KioskPanel({
   }
 
   async function doCheckout(code: string): Promise<CameraScanOutcome> {
-    const already = rentals.find((r) => r.barcode === code);
+    if (reRentRef.current) {
+      return { tone: "info", message: "먼저 화면의 질문에 답해주세요" };
+    }
+    const already = rentals.find((r) => r.barcode === code && !r.returned_at);
     if (already) {
       showMessage({ type: "success", text: "이미 빌린 책이에요" });
       return { tone: "info", title: already.title, message: "이미 빌린 책이에요" };
     }
+    // 중복 대여 방지: 예전에 빌린 책(같은 바코드 또는 제목이 똑같은 책)이면 먼저 물어봄
+    const prev = await checkMyPreviousRental(code);
+    if (prev) {
+      setReRentAsk({ code, title: prev.title, rentedAt: prev.rented_at, sameBarcode: prev.same_barcode });
+      showMessage(null);
+      return { tone: "info", title: prev.title, message: `${formatKDate(prev.rented_at)}에 빌렸던 책이에요. 화면에서 확인해주세요` };
+    }
+    return reallyCheckout(code);
+  }
+
+  async function reallyCheckout(code: string): Promise<CameraScanOutcome> {
     const result = await selfCheckout(code);
     if (result.success && result.data) {
       setJustBorrowed((prev) => [...prev, code]);
-      setRentals(await getMyActiveRentals());
-      if (result.data.previously_rented_at) {
-        const prevDate = new Date(result.data.previously_rented_at).toLocaleDateString("ko-KR", {
-          month: "numeric",
-          day: "numeric",
-        });
-        const warnText = `「${result.data.book_title}」 대출 완료 · 이전(${prevDate})에 빌렸던 책이에요!`;
-        showMessage({ type: "warning", text: warnText }, 6000);
-        return { tone: "info", title: result.data.book_title, message: `대출 완료 (이전 ${prevDate}에 빌렸던 책)` };
-      }
+      setRentals(await getMyRentalHistory());
       showMessage({ type: "success", text: `「${result.data.book_title}」 대출 완료!` });
       return { tone: "ok", title: result.data.book_title, message: "대출 완료!" };
     }
     const text = result.error ?? "대출에 실패했습니다.";
     showMessage({ type: "error", text });
     return { tone: "error", message: text };
+  }
+
+  function answerReRent(yes: boolean) {
+    const ask = reRentAsk;
+    setReRentAsk(null);
+    reRentRef.current = null;
+    setRemaining(logoutSec);
+    if (!ask) return;
+    if (!yes) {
+      showMessage({ type: "warning", text: `「${ask.title}」은(는) 빌리지 않았어요` });
+      return;
+    }
+    run(() => reallyCheckout(ask.code));
   }
 
   // 바코드 하나 처리: 화면마다 다르게 (리더기·직접 입력·카메라 공통)
@@ -311,7 +353,7 @@ export function KioskPanel({
     return r ?? { tone: "info", message: "처리 중이에요. 잠시 후 다시 찍어주세요" };
   }
 
-  useScannerInput(handleScan, scannerEnabled);
+  useScannerInput(handleScan, scannerEnabled && !reRentAsk);
 
   // 이름 입력창: 리더기로 QR이 찍혀 들어오면 카드 로그인으로 처리
   function submitName() {
@@ -439,8 +481,45 @@ export function KioskPanel({
   // 대출 화면 (로그인 후): 책 바코드 안내 + 아직 반납 안 한 책 전체 (도서관 대출 카드처럼)
   if (phase === "member") {
     const today = kstToday();
+    const activeCount = rentals.filter((r) => !r.returned_at).length;
     return (
       <div className="flex-1 flex flex-col gap-[2.2vh] w-full max-w-2xl mx-auto py-[1vh]">
+        {reRentAsk && (
+          <div className="fixed inset-0 z-[170] bg-black/50 flex items-center justify-center p-4" role="dialog" aria-modal="true">
+            <div className="w-full max-w-lg rounded-[1.5rem] bg-background p-6 space-y-5 shadow-xl">
+              <div className="flex items-start gap-3">
+                <AlertCircle className="size-8 shrink-0 text-amber-500" />
+                <div className="space-y-2">
+                  <p className="text-[clamp(1.2rem,3vw,1.55rem)] font-bold leading-snug break-keep">
+                    {formatKDate(reRentAsk.rentedAt)}에 빌렸던
+                    <br />
+                    <span className="font-en">「{reRentAsk.title}」</span>이에요.
+                  </p>
+                  {!reRentAsk.sameBarcode && (
+                    <p className="text-sm text-muted-foreground">바코드는 다르지만 제목이 똑같은 책이에요.</p>
+                  )}
+                  <p className="text-[clamp(1.05rem,2.6vw,1.3rem)] text-muted-foreground">다시 빌릴까요?</p>
+                </div>
+              </div>
+              <div className="flex gap-3">
+                <Button
+                  variant="outline"
+                  className="flex-1 h-14 rounded-[1rem] text-[clamp(1.05rem,2.6vw,1.3rem)]"
+                  onClick={() => answerReRent(false)}
+                  autoFocus
+                >
+                  아니요
+                </Button>
+                <Button
+                  className="flex-1 h-14 rounded-[1rem] text-[clamp(1.05rem,2.6vw,1.3rem)] font-bold"
+                  onClick={() => answerReRent(true)}
+                >
+                  다시 빌리기
+                </Button>
+              </div>
+            </div>
+          </div>
+        )}
         <div className="flex items-center gap-[clamp(1rem,3vw,1.6rem)] rounded-[1.75rem] bg-primary px-[clamp(1.25rem,4vw,2.25rem)] py-[clamp(1.25rem,3.5vh,2rem)] text-primary-foreground">
           <ScanBarcode className="size-[clamp(3.5rem,10vw,5.5rem)] shrink-0 opacity-90" strokeWidth={1.6} />
           <div className="min-w-0">
@@ -453,28 +532,47 @@ export function KioskPanel({
 
         {cameraBlock}
 
-        <section className="rounded-[1.75rem] bg-card ring-1 ring-border overflow-hidden">
-          <div className="flex items-baseline justify-between px-[clamp(1.1rem,3vw,1.75rem)] pt-5 pb-3 border-b border-dashed border-border">
-            <h2 className="text-[clamp(1.15rem,2.6vw,1.45rem)] font-bold">빌리고 있는 책</h2>
-            <span className="font-en text-[clamp(1.1rem,2.4vw,1.35rem)] font-semibold text-primary tabular-nums">{rentals.length}권</span>
+        <section className="rounded-[1.25rem] bg-card ring-1 ring-border overflow-hidden">
+          <div className="flex items-baseline justify-between gap-3 px-4 py-2.5 border-b border-border">
+            <h2 className="text-[clamp(1rem,2.2vw,1.2rem)] font-bold">대여 기록</h2>
+            <span className="text-sm text-muted-foreground tabular-nums">
+              대출 중 <b className="text-primary">{activeCount}</b>권 · 전체 {rentals.length}권
+            </span>
           </div>
           {rentals.length === 0 ? (
-            <p className="px-6 py-8 text-center text-[clamp(1rem,2.2vw,1.2rem)] text-muted-foreground">
-              아직 반납하지 않은 책이 없어요. 첫 책을 찍어볼까요?
+            <p className="px-4 py-6 text-center text-[clamp(0.95rem,2vw,1.1rem)] text-muted-foreground">
+              아직 빌린 책이 없어요. 첫 책을 찍어볼까요?
             </p>
           ) : (
-            <ul className="divide-y divide-dashed divide-border">
-              {rentals.map((b) => {
-                const overdue = b.due_date < today;
-                const isNew = justBorrowed.includes(b.barcode);
+            <ul className="max-h-[46vh] overflow-y-auto divide-y divide-border">
+              {rentals.map((b, i) => {
+                const active = !b.returned_at;
+                const overdue = active && b.due_date < today;
+                const isNew = active && justBorrowed.includes(b.barcode);
                 return (
-                  <li key={b.barcode} className="flex items-center gap-4 px-[clamp(1.1rem,3vw,1.75rem)] py-[clamp(0.8rem,2vh,1.1rem)]">
-                    <span className={`h-12 w-2 shrink-0 rounded-full ${overdue ? "bg-destructive" : isNew ? "bg-[#9dc183]" : "bg-primary/25"}`} aria-hidden />
-                    <div className="flex-1 min-w-0">
-                      <p className="font-en truncate text-[clamp(1.05rem,2.5vw,1.35rem)] font-semibold leading-snug">{b.title}</p>
-                      {isNew && <p className="text-sm font-semibold text-primary">방금 빌렸어요</p>}
-                    </div>
-                    <DueStamp date={b.due_date} overdue={overdue} />
+                  <li
+                    key={`${b.barcode}-${b.rented_at}-${i}`}
+                    className={`flex items-center gap-3 px-4 py-1.5 ${active ? "" : "text-muted-foreground"}`}
+                  >
+                    <span
+                      className={`h-5 w-1 shrink-0 rounded-full ${
+                        overdue ? "bg-destructive" : isNew ? "bg-[#9dc183]" : active ? "bg-primary" : "bg-border"
+                      }`}
+                      aria-hidden
+                    />
+                    <p className={`font-en flex-1 min-w-0 truncate text-[clamp(0.95rem,2vw,1.1rem)] leading-snug ${active ? "font-semibold" : ""}`}>
+                      {b.title}
+                    </p>
+                    {active && (
+                      <span
+                        className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-bold ${
+                          overdue ? "bg-destructive/10 text-destructive" : isNew ? "bg-[#9dc183]/25 text-primary" : "bg-primary/10 text-primary"
+                        }`}
+                      >
+                        {overdue ? "연체" : isNew ? "방금" : "대출 중"}
+                      </span>
+                    )}
+                    <span className="shrink-0 w-[5.5rem] text-right text-sm tabular-nums">{formatKDate(b.rented_at, true)} 대여</span>
                   </li>
                 );
               })}

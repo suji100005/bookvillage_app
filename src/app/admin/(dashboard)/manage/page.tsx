@@ -69,7 +69,6 @@ const settingsMenu = [
   { href: "/admin/manage/site", icon: Building2, label: "사이트 기본정보", desc: "이름, 로고, 테마 설정" },
   { href: "/admin/manage/og", icon: Globe, label: "OG 메타데이터", desc: "공유 시 표시 제목/설명/이미지" },
   { href: "/admin/manage/library", icon: Settings, label: "도서관 설정", desc: "대출 권수, 기간, 신작 기준" },
-  { href: "/admin/manage/jelly", icon: Candy, label: "젤리 포인트 설정", desc: "활동별 젤리 지급량" },
 ];
 
 export default function AdminManagePage() {

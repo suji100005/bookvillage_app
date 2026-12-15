@@ -28,7 +28,7 @@ import {
   AlertCircle,
   Camera,
 } from "lucide-react";
-import { searchResidents, checkoutBook } from "@/app/actions/rentals";
+import { searchResidents, checkoutBook, adminCheckPreviousRental } from "@/app/actions/rentals";
 
 interface Resident {
   id: string;
@@ -75,6 +75,20 @@ export default function AdminCheckoutPage() {
     if (!selectedMember || !code) return;
     setError("");
     startCheckout(async () => {
+      // 중복 대여 방지: 같은 책(바코드) 또는 제목이 똑같은 책을 빌린 적 있으면 확인
+      const prev = await adminCheckPreviousRental(selectedMember.id, code);
+      if (prev) {
+        const when = new Date(prev.rented_at).toLocaleDateString("ko-KR", {
+          timeZone: "Asia/Seoul",
+          year: "numeric",
+          month: "long",
+          day: "numeric",
+        });
+        const ok = window.confirm(
+          `${selectedMember.name} 학생이 ${when}에 빌렸던 「${prev.title}」이에요${prev.same_barcode ? "" : " (제목이 같은 책)"}.\n다시 대여할까요?`
+        );
+        if (!ok) return;
+      }
       const formData = new FormData();
       formData.set("user_id", selectedMember.id);
       formData.set("barcode", code);

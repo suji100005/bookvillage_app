@@ -1122,19 +1122,7 @@ export async function selfCheckout(
     return { success: false, error: `1인당 최대 ${maxRentals}권까지 대출 가능합니다.` }
   }
 
-  // 이전 대여 이력 확인 (같은 도서 또는 같은 제목의 다른 복본)
-  let previouslyRentedAt: string | undefined
-  const { data: prevRentals } = await supabaseAdmin
-    .from('rentals')
-    .select('rented_at, books!inner(title)')
-    .eq('user_id', user.id)
-    .not('returned_at', 'is', null)
-    .ilike('books.title', book.title.trim())
-    .order('rented_at', { ascending: false })
-    .limit(1)
-  if (prevRentals && prevRentals.length > 0 && prevRentals[0].rented_at) {
-    previouslyRentedAt = prevRentals[0].rented_at
-  }
+  // 이전 대여 이력은 대출 전에 checkMyPreviousRental로 확인 (키오스크에서 재대여 확인 창)
 
   const rentalDays = book.rental_days ?? defaultRentalDays
   const dueDateStr = getKSTDateAfterDays(rentalDays)
@@ -1159,7 +1147,6 @@ export async function selfCheckout(
     data: {
       book_title: book.title,
       due_date: dueDateStr,
-      previously_rented_at: previouslyRentedAt,
     },
   }
 }
@@ -1305,4 +1292,87 @@ export async function getResidentDetail(userId: string) {
       book: r.book as { id: string; title: string; barcode: string },
     })),
   }
+}
+
+// 키오스크: 로그인한 학생의 전체 대여 기록 (아직 반납 안 한 책이 위, 그다음 최근 대여 순)
+export type MyRentalHistoryItem = {
+  barcode: string
+  title: string
+  rented_at: string
+  due_date: string
+  returned_at: string | null
+}
+
+export async function getMyRentalHistory(): Promise<MyRentalHistoryItem[]> {
+  const supabase = await createClient()
+  const { data: { user } } = await supabase.auth.getUser()
+  if (!user) return []
+  const { data } = await supabase
+    .from('rentals')
+    .select('rented_at, due_date, returned_at, book:books(barcode, title)')
+    .eq('user_id', user.id)
+    .order('rented_at', { ascending: false })
+  const list = (data ?? []).map((r) => {
+    const b = r.book as unknown as { barcode: string; title: string } | null
+    return {
+      barcode: b?.barcode ?? '',
+      title: b?.title ?? '',
+      rented_at: r.rented_at as string,
+      due_date: r.due_date as string,
+      returned_at: (r.returned_at as string | null) ?? null,
+    }
+  })
+  // 미반납 먼저, 같은 그룹 안에서는 최근 대여 순 (정렬 안정성 유지)
+  return [...list.filter((r) => !r.returned_at), ...list.filter((r) => r.returned_at)]
+}
+
+// 중복 대여 방지: 대출 전에 이 학생이 같은 책(바코드)이나 제목이 똑같은 책을 빌린 적 있는지 확인
+function normalizeTitle(t: string) {
+  return t.replace(/\s+/g, ' ').trim().toLowerCase()
+}
+
+type PreviousRental = { title: string; rented_at: string; same_barcode: boolean; returned: boolean }
+
+async function findPreviousRental(userId: string, barcode: string): Promise<PreviousRental | null> {
+  const { data: book } = await supabaseAdmin
+    .from('books')
+    .select('id, title')
+    .eq('barcode', barcode.trim())
+    .eq('is_deleted', false)
+    .maybeSingle()
+  if (!book) return null
+
+  const { data } = await supabaseAdmin
+    .from('rentals')
+    .select('rented_at, returned_at, book_id, book:books(title)')
+    .eq('user_id', userId)
+    .order('rented_at', { ascending: false })
+  const target = normalizeTitle(book.title ?? '')
+  const hit = (data ?? []).find((r) => {
+    if (r.book_id === book.id) return true
+    const t = (r.book as unknown as { title: string } | null)?.title ?? ''
+    return target !== '' && normalizeTitle(t) === target
+  })
+  if (!hit) return null
+  return {
+    title: book.title,
+    rented_at: hit.rented_at as string,
+    same_barcode: hit.book_id === book.id,
+    returned: !!hit.returned_at,
+  }
+}
+
+// 키오스크: 로그인한 학생 본인
+export async function checkMyPreviousRental(barcode: string): Promise<PreviousRental | null> {
+  const supabase = await createClient()
+  const { data: { user } } = await supabase.auth.getUser()
+  if (!user) return null
+  return findPreviousRental(user.id, barcode)
+}
+
+// 관리자 대출 화면: 선택한 학생
+export async function adminCheckPreviousRental(userId: string, barcode: string): Promise<PreviousRental | null> {
+  const admin = await getCurrentUser()
+  if (!admin || admin.role !== 'admin') return null
+  return findPreviousRental(userId, barcode)
 }
