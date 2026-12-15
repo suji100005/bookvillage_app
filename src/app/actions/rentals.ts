@@ -5,7 +5,7 @@ import { supabaseAdmin } from '@/lib/supabase/admin'
 import { checkoutSchema, returnSchema } from '@/lib/validations/books'
 import { getCurrentUser } from '@/app/actions/auth'
 import { phoneToEmail, pinToPassword } from '@/lib/validations/auth'
-import { getKSTNow, getKSTDateString, getKSTDateAfterDays } from '@/lib/date'
+import { getKSTNow, getKSTDateString, computeDueDate } from '@/lib/date'
 import { awardJellyForCheckout, awardJellyForReturn, awardJellyForCancel } from '@/app/actions/jelly'
 import type { ActionResult } from '@/types'
 
@@ -111,7 +111,7 @@ export async function checkoutBook(formData: FormData): Promise<ActionResult<Che
 
   // 대출 기간: 도서별 설정 > 기본 설정
   const rentalDays = book.rental_days ?? defaultRentalDays
-  const dueDateStr = getKSTDateAfterDays(rentalDays)
+  const dueDateStr = computeDueDate(getKSTDateString(), resident.dong_ho, rentalDays)
 
   // 대출 생성
   const { data: rental, error } = await supabase
@@ -219,11 +219,9 @@ export async function checkoutBookGuest(formData: FormData): Promise<ActionResul
   let dueDateStr: string
   if (rentedDate) {
     rentedAtIso = new Date(`${rentedDate}T00:00:00+09:00`).toISOString()
-    const due = new Date(`${rentedDate}T00:00:00+09:00`)
-    due.setDate(due.getDate() + rentalDays)
-    dueDateStr = due.toLocaleDateString('en-CA', { timeZone: 'Asia/Seoul' })
+    dueDateStr = computeDueDate(rentedDate, dong_ho, rentalDays)
   } else {
-    dueDateStr = getKSTDateAfterDays(rentalDays)
+    dueDateStr = computeDueDate(getKSTDateString(), dong_ho, rentalDays)
   }
 
   const insertRow: {
@@ -929,9 +927,7 @@ export async function updateGuestRental(formData: FormData): Promise<ActionResul
   const rentalDays = book?.rental_days ?? defaultRentalDays
 
   const rentedAtIso = new Date(`${rentedDate}T00:00:00+09:00`).toISOString()
-  const due = new Date(`${rentedDate}T00:00:00+09:00`)
-  due.setDate(due.getDate() + rentalDays)
-  const dueDateStr = due.toLocaleDateString('en-CA', { timeZone: 'Asia/Seoul' })
+  const dueDateStr = computeDueDate(rentedDate, dong_ho, rentalDays)
 
   // 이용자 정보 갱신
   await supabaseAdmin.from('profiles').update({ name, dong_ho, phone_number: phoneRaw }).eq('id', profile.id)
@@ -1125,7 +1121,8 @@ export async function selfCheckout(
   // 이전 대여 이력은 대출 전에 checkMyPreviousRental로 확인 (키오스크에서 재대여 확인 창)
 
   const rentalDays = book.rental_days ?? defaultRentalDays
-  const dueDateStr = getKSTDateAfterDays(rentalDays)
+  const { data: me } = await supabase.from('profiles').select('dong_ho').eq('id', user.id).maybeSingle()
+  const dueDateStr = computeDueDate(getKSTDateString(), me?.dong_ho, rentalDays)
 
   const { error } = await supabase
     .from('rentals')
