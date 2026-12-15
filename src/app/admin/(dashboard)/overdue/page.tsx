@@ -88,12 +88,12 @@ function groupByRentedDate(items: OverdueItem[]): { date: string; items: Overdue
 function buildReturnRequestText(g: StudentGroup, academy: string): string {
   const lines: string[] = [];
   lines.push(`안녕하세요, ${academy}입니다.`);
-  lines.push(`${g.name} 학생이 학원 도서관에서 대여한 도서 중 반납 예정일이 지난 도서가 있어 안내드립니다.`);
+  lines.push(`${g.name} 학생이 학원 도서관에서 대여한 도서 중 아직 반납되지 않은 도서가 있어 안내드립니다.`);
   lines.push("");
   lines.push(`■ 미반납 도서 (${g.items.length}권)`);
   g.items.forEach((it, i) => {
     lines.push(`${i + 1}. ${it.book.title}`);
-    lines.push(`   - 대여일: ${toDate(it.rented_at)} / 반납예정일: ${toDate(it.due_date)} (${it.overdue_days}일 경과)`);
+    lines.push(`   - 대여일: ${toDate(it.rented_at)}`);
   });
   lines.push("");
   lines.push("다른 친구들도 함께 읽을 수 있도록 다음 수업 시간에 가방에 챙겨 보내주시면 감사하겠습니다.");
