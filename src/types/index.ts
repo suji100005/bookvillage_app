@@ -20,4 +20,6 @@ export type ActionResult<T = void> = {
   success: boolean
   data?: T
   error?: string
+  /** 연체 도서가 있어 확인이 필요할 때 (확인 후 allowOverdue로 다시 호출) */
+  needsOverdueConfirm?: { overdueCount: number }
 }

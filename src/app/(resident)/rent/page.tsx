@@ -342,7 +342,17 @@ export default function RentPage() {
   async function handleSelfCheckout() {
     if (!book) return;
     setCheckoutStep("processing");
-    const result = await selfCheckout(book.barcode);
+    let result = await selfCheckout(book.barcode);
+    if (!result.success && result.needsOverdueConfirm) {
+      const ok = window.confirm(
+        `반납하지 않은 연체 책이 ${result.needsOverdueConfirm.overdueCount}권 있어요.\n그래도 빌릴까요?`
+      );
+      if (!ok) {
+        setCheckoutStep("guide");
+        return;
+      }
+      result = await selfCheckout(book.barcode, true);
+    }
     if (result.success && result.data) {
       setCheckoutResult(result.data);
       setCheckoutStep("done");
@@ -1166,7 +1176,7 @@ export default function RentPage() {
                     </li>
                     <li className="flex gap-2">
                       <span className="shrink-0">2.</span>
-                      <span>연체 시 추가 대출이 <strong>제한</strong>됩니다.</span>
+                      <span>연체 책이 있으면 대출할 때 <strong>한 번 더 확인</strong>해요.</span>
                     </li>
                     <li className="flex gap-2">
                       <span className="shrink-0">3.</span>

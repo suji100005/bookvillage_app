@@ -93,7 +93,15 @@ export default function AdminCheckoutPage() {
       formData.set("user_id", selectedMember.id);
       formData.set("barcode", code);
 
-      const result = await checkoutBook(formData);
+      let result = await checkoutBook(formData);
+      if (!result.success && result.needsOverdueConfirm) {
+        const ok = window.confirm(
+          `${selectedMember.name} 학생은 연체 중인 책이 ${result.needsOverdueConfirm.overdueCount}권 있어요.\n그래도 빌릴까요?`
+        );
+        if (!ok) return;
+        formData.set("allow_overdue", "1");
+        result = await checkoutBook(formData);
+      }
       if (!result.success) {
         setError(result.error || "대출 처리에 실패했습니다.");
         return;

@@ -41,7 +41,15 @@ import {
 
 type Rented = MyRentalHistoryItem;
 // 재대여 확인 창: 예전에 빌렸던 책(같은 바코드 또는 제목이 똑같은 책)
-type ReRentAsk = { code: string; title: string; rentedAt: string; sameBarcode: boolean };
+type ReRentAsk = {
+  code: string;
+  title: string;
+  rentedAt: string;
+  sameBarcode: boolean;
+  /** 'overdue'면 연체 확인 창 (연체 책이 있어도 빌릴지) */
+  kind?: "rerent" | "overdue";
+  overdueCount?: number;
+};
 type Returned = { title: string; borrower?: string; overdue?: boolean; notRented?: boolean };
 type Candidate = { id: string; name: string; group: string };
 type NextMember = Candidate & { index: number; total: number };
@@ -282,8 +290,21 @@ export function KioskPanel({
     return reallyCheckout(code);
   }
 
-  async function reallyCheckout(code: string): Promise<CameraScanOutcome> {
-    const result = await selfCheckout(code);
+  async function reallyCheckout(code: string, allowOverdue = false): Promise<CameraScanOutcome> {
+    const result = await selfCheckout(code, allowOverdue);
+    if (!result.success && result.needsOverdueConfirm) {
+      // 연체 책이 있어도 막지 않고 먼저 물어봄
+      setReRentAsk({
+        code,
+        title: "",
+        rentedAt: "",
+        sameBarcode: true,
+        kind: "overdue",
+        overdueCount: result.needsOverdueConfirm.overdueCount,
+      });
+      showMessage(null);
+      return { tone: "info", message: `연체 책이 ${result.needsOverdueConfirm.overdueCount}권 있어요. 화면에서 확인해주세요` };
+    }
     if (result.success && result.data) {
       setJustBorrowed((prev) => [...prev, code]);
       setRentals(await getMyRentalHistory());
@@ -302,10 +323,13 @@ export function KioskPanel({
     setRemaining(logoutSec);
     if (!ask) return;
     if (!yes) {
-      showMessage({ type: "warning", text: `「${ask.title}」은(는) 빌리지 않았어요` });
+      showMessage({
+        type: "warning",
+        text: ask.kind === "overdue" ? "책을 빌리지 않았어요" : `「${ask.title}」은(는) 빌리지 않았어요`,
+      });
       return;
     }
-    run(() => reallyCheckout(ask.code));
+    run(() => reallyCheckout(ask.code, ask.kind === "overdue"));
   }
 
   // 바코드 하나 처리: 화면마다 다르게 (리더기·직접 입력·카메라 공통)
@@ -489,6 +513,14 @@ export function KioskPanel({
             <div className="w-full max-w-lg rounded-[1.5rem] bg-background p-6 space-y-5 shadow-xl">
               <div className="flex items-start gap-3">
                 <AlertCircle className="size-8 shrink-0 text-amber-500" />
+                {reRentAsk.kind === "overdue" ? (
+                <div className="space-y-2">
+                  <p className="text-[clamp(1.2rem,3vw,1.55rem)] font-bold leading-snug break-keep">
+                    반납하지 않은 연체 책이 {reRentAsk.overdueCount}권 있어요.
+                  </p>
+                  <p className="text-[clamp(1.05rem,2.6vw,1.3rem)] text-muted-foreground">그래도 빌릴까요?</p>
+                </div>
+                ) : (
                 <div className="space-y-2">
                   <p className="text-[clamp(1.2rem,3vw,1.55rem)] font-bold leading-snug break-keep">
                     {formatKDate(reRentAsk.rentedAt)}에 빌렸던
@@ -500,6 +532,7 @@ export function KioskPanel({
                   )}
                   <p className="text-[clamp(1.05rem,2.6vw,1.3rem)] text-muted-foreground">다시 빌릴까요?</p>
                 </div>
+                )}
               </div>
               <div className="flex gap-3">
                 <Button
@@ -514,7 +547,7 @@ export function KioskPanel({
                   className="flex-1 h-14 rounded-[1rem] text-[clamp(1.05rem,2.6vw,1.3rem)] font-bold"
                   onClick={() => answerReRent(true)}
                 >
-                  다시 빌리기
+                  {reRentAsk.kind === "overdue" ? "그래도 빌리기" : "다시 빌리기"}
                 </Button>
               </div>
             </div>

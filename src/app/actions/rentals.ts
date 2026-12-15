@@ -81,17 +81,23 @@ export async function checkoutBook(formData: FormData): Promise<ActionResult<Che
     return { success: false, error: '존재하지 않는 주민입니다.' }
   }
 
-  // 연체 도서 확인
-  const { data: overdueRentals } = await supabase
-    .from('rentals')
-    .select('id')
-    .eq('user_id', user_id)
-    .is('returned_at', null)
-    .lt('due_date', getKSTDateString())
-    .limit(1)
+  // 연체 도서 확인: 있으면 막지 않고 확인을 받은 뒤 대출 (allow_overdue=1로 다시 호출)
+  const allowOverdue = formData.get('allow_overdue') === '1'
+  if (!allowOverdue) {
+    const { count: overdueCount } = await supabase
+      .from('rentals')
+      .select('id', { count: 'exact', head: true })
+      .eq('user_id', user_id)
+      .is('returned_at', null)
+      .lt('due_date', getKSTDateString())
 
-  if (overdueRentals && overdueRentals.length > 0) {
-    return { success: false, error: '해당 주민의 연체 도서가 있어 대출이 불가합니다.' }
+    if ((overdueCount ?? 0) > 0) {
+      return {
+        success: false,
+        error: `연체 중인 책이 ${overdueCount}권 있어요.`,
+        needsOverdueConfirm: { overdueCount: overdueCount ?? 0 },
+      }
+    }
   }
 
   // 설정값 조회
@@ -1073,7 +1079,8 @@ export async function sendOverdueNotification(rentalId: string, type: '7day' | '
 
 // 주민 셀프 대출
 export async function selfCheckout(
-  barcode: string
+  barcode: string,
+  allowOverdue = false
 ): Promise<ActionResult<{ book_title: string; due_date: string; previously_rented_at?: string }>> {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
@@ -1090,17 +1097,22 @@ export async function selfCheckout(
   if (!book) return { success: false, error: '등록되지 않은 도서입니다.' }
   if (!book.is_available) return { success: false, error: '이미 대출 중인 도서입니다.' }
 
-  // 연체 도서 확인
-  const { data: overdueRentals } = await supabase
-    .from('rentals')
-    .select('id')
-    .eq('user_id', user.id)
-    .is('returned_at', null)
-    .lt('due_date', getKSTDateString())
-    .limit(1)
+  // 연체 도서 확인: 있으면 막지 않고 확인을 받은 뒤 대출 (allowOverdue=true로 다시 호출)
+  if (!allowOverdue) {
+    const { count: overdueCount } = await supabase
+      .from('rentals')
+      .select('id', { count: 'exact', head: true })
+      .eq('user_id', user.id)
+      .is('returned_at', null)
+      .lt('due_date', getKSTDateString())
 
-  if (overdueRentals && overdueRentals.length > 0) {
-    return { success: false, error: '연체 도서가 있어 대출이 불가합니다. 반납 후 이용해 주세요.' }
+    if ((overdueCount ?? 0) > 0) {
+      return {
+        success: false,
+        error: `반납하지 않은 연체 책이 ${overdueCount}권 있어요.`,
+        needsOverdueConfirm: { overdueCount: overdueCount ?? 0 },
+      }
+    }
   }
 
   // 설정값 조회
