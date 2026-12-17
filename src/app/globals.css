@@ -299,55 +299,31 @@
     max-height: 16mm !important;
     max-width: 100% !important;
   }
-  /* 회원카드 인쇄: 85×50mm, A4 한 장에 2열×5행 = 10장 */
-  /* A4 인쇄 영역 200×277mm 안에 47×29mm 카드 4열×9행(=36장). 한 묶음 = 한 장 */
-  .member-card-grid {
-    display: grid !important;
-    grid-template-columns: repeat(4, 47mm) !important;
-    grid-auto-rows: 29mm !important;
-    gap: 1.5mm 2mm !important;
-    justify-content: center !important;
-    align-content: start !important;
-    width: 200mm !important;
-    height: 274mm !important;
+  /* QR 회원카드 인쇄 (.qr-* 아래 참고): 미리보기 상자 장식만 걷어내고 크기는 그대로 */
+  .qr-preview {
+    zoom: 1 !important;
+    background: none !important;
+    padding: 0 !important;
+    gap: 0 !important;
+    display: block !important;
+  }
+  .qr-sheet {
+    page: qr-cards;
+    width: 190mm !important;
+    min-height: 0 !important;
+    padding: 0 !important;
     margin: 0 !important;
-    overflow: hidden;
+    box-shadow: none !important;
     break-after: page;
     page-break-after: always;
   }
-  .member-card-grid:last-of-type {
+  .qr-sheet:last-child {
     break-after: auto;
     page-break-after: auto;
   }
-  .member-card {
-    width: 47mm !important;
-    height: 29mm !important;
-    padding: 1.6mm 1.8mm !important;
-    gap: 0.8mm !important;
-    border: 0.25mm solid #999 !important;
-    border-radius: 1.5mm !important;
-    break-inside: avoid;
-    page-break-inside: avoid;
-    overflow: hidden;
-  }
-  .member-card-qr {
-    width: 19.5mm !important;
-    height: 19.5mm !important;
-  }
-  .member-card-logo {
-    height: 3.2mm !important;
-  }
-  .member-card-lib {
-    font-size: 5.5pt !important;
-  }
-  .member-card-name {
-    font-size: 12pt !important;
-  }
-  .member-card-group {
-    font-size: 6.5pt !important;
-  }
-  .member-card-level {
-    font-size: 6.5pt !important;
+  .qr-card {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
   }
 
   /* 로고 인쇄: 스티커 가득 채우기 */
@@ -418,4 +394,145 @@
 .kiosk-stamp-in { animation: kiosk-stamp-in 0.45s cubic-bezier(0.2, 0.8, 0.3, 1.2) both; }
 @media (prefers-reduced-motion: reduce) {
   .kiosk-stamp-in { animation: none; }
+}
+
+/* ───────────── QR 회원카드 (미리보기 = 인쇄본) ─────────────
+   A4 세로, 여백 10mm → 인쇄 영역 190×277mm.
+   카드 묶음은 가로 ≤186mm, 세로 ≤262mm로 잡아 프린터 여백이 조금 넓어도 잘리지 않게 여유를 둔다.
+   페이지는 줄(.qr-row) 단위로만 넘어가므로 카드가 두 장에 걸쳐 잘리는 일이 없다. */
+@page qr-cards {
+  size: A4 portrait;
+  margin: 10mm;
+}
+
+.qr-size-small {
+  --qr-w: 45mm; --qr-h: 30mm; --qr-gap: 2mm; --qr-pad: 1.8mm;
+  --qr-code: 21mm; --qr-name: 11.5pt; --qr-meta: 7pt; --qr-lib: 5.5pt; --qr-logo: 3mm;
+}
+.qr-size-medium {
+  --qr-w: 60mm; --qr-h: 40mm; --qr-gap: 3mm; --qr-pad: 2.5mm;
+  --qr-code: 30mm; --qr-name: 16pt; --qr-meta: 9pt; --qr-lib: 7pt; --qr-logo: 4mm;
+}
+.qr-size-large {
+  --qr-w: 85mm; --qr-h: 50mm; --qr-gap: 3mm; --qr-pad: 3.5mm;
+  --qr-code: 38mm; --qr-name: 22pt; --qr-meta: 11pt; --qr-lib: 8.5pt; --qr-logo: 5mm;
+}
+
+/* 화면 미리보기: 회색 바탕 위에 A4 용지를 줄여서 보여줌 */
+.qr-preview {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 24px;
+  padding: 16px;
+  border-radius: 12px;
+  background: oklch(0.93 0.005 85);
+  zoom: 0.45;
+}
+@media (min-width: 640px) { .qr-preview { zoom: 0.65; } }
+@media (min-width: 1280px) { .qr-preview { zoom: 0.8; } }
+
+.qr-sheet {
+  box-sizing: border-box;
+  width: 210mm;
+  min-height: 297mm;
+  padding: 10mm;
+  background: #fff;
+  color: #000;
+  box-shadow: 0 2px 10px rgb(0 0 0 / 0.15);
+}
+.qr-row {
+  display: flex;
+  justify-content: center;
+  gap: var(--qr-gap);
+  margin-bottom: var(--qr-gap);
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+.qr-card {
+  box-sizing: border-box;
+  flex: 0 0 var(--qr-w);
+  width: var(--qr-w);
+  height: var(--qr-h);
+  padding: var(--qr-pad);
+  display: flex;
+  align-items: center;
+  gap: var(--qr-pad);
+  border: 0.3mm dashed #8a8a8a;
+  background: #fff;
+  color: #000;
+  overflow: hidden;
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+.qr-card-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+.qr-card-lib {
+  display: flex;
+  align-items: center;
+  gap: 1mm;
+  min-width: 0;
+  font-size: var(--qr-lib);
+  font-weight: 600;
+  color: #333;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.qr-card-logo {
+  height: var(--qr-logo);
+  width: auto;
+  flex-shrink: 0;
+  object-fit: contain;
+}
+.qr-card-name {
+  margin: 0;
+  font-size: var(--qr-name);
+  font-weight: 800;
+  line-height: 1.15;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.qr-card-name-long {
+  font-size: calc(var(--qr-name) * 0.78);
+}
+.qr-card-group {
+  display: flex;
+  flex-direction: column;
+  margin: 0.4mm 0 0;
+  font-size: var(--qr-meta);
+  font-weight: 500;
+  color: #222;
+  line-height: 1.25;
+  word-break: keep-all;
+}
+.qr-card-level {
+  margin: 0;
+  font-size: var(--qr-meta);
+  color: #000;
+  line-height: 1.2;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+}
+.qr-card-qr {
+  flex: 0 0 var(--qr-code);
+  width: var(--qr-code);
+  height: var(--qr-code);
+  background: #fff;
+}
+.qr-card-qr > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
 }

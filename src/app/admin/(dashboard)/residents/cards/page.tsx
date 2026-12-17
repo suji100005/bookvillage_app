@@ -14,7 +14,26 @@ import { compareClass } from "@/lib/class-group";
 
 type Member = Awaited<ReturnType<typeof getCardMembers>>[number];
 
-const CARDS_PER_PAGE = 36;
+// 카드 크기 3가지. A4 인쇄 영역(여백 10mm → 190×277mm) 안에 가로·세로 모두 여유를 두어
+// 프린터 여백이 조금 넓어도 카드가 잘리지 않게 한다. (크기 숫자는 globals.css .qr-size-* 와 맞춤)
+const SIZES = {
+  small: { label: "작게", detail: "45×30mm · 한 줄 4장", perPage: 32, cols: 4 },
+  medium: { label: "보통", detail: "60×40mm · 한 줄 3장", perPage: 18, cols: 3 },
+  large: { label: "크게", detail: "85×50mm · 한 줄 2장", perPage: 10, cols: 2 },
+} as const;
+type SizeKey = keyof typeof SIZES;
+const SIZE_STORAGE_KEY = "qr-card-size";
+
+// "금요일 · 유치부 · Megan T" → ["금요일 · 유치부", "Megan T"] (좁은 카드에서 어색하게 줄바뀜 방지)
+function groupLines(group: string): string[] {
+  const parts = group.split(" · ").filter(Boolean);
+  if (parts.length < 3) return [group];
+  return [parts.slice(0, 2).join(" · "), parts.slice(2).join(" · ")];
+}
+
+function chunk<T>(list: T[], size: number): T[][] {
+  return Array.from({ length: Math.ceil(list.length / size) }, (_, i) => list.slice(i * size, (i + 1) * size));
+}
 
 function MemberCardPrint() {
   const router = useRouter();
@@ -25,10 +44,19 @@ function MemberCardPrint() {
   const [loaded, setLoaded] = useState(false);
   const [libraryName, setLibraryName] = useState("");
   const [logoUrl, setLogoUrl] = useState("/logo.png");
+  const [size, setSize] = useState<SizeKey>("medium");
+
+  function chooseSize(next: SizeKey) {
+    setSize(next);
+    window.localStorage.setItem(SIZE_STORAGE_KEY, next);
+  }
 
   useEffect(() => {
     Promise.all([getCardMembers(), getPublicSettings()]).then(([list, settings]) => {
       setMembers(list);
+      // 마지막으로 고른 카드 크기 기억
+      const savedSize = window.localStorage.getItem(SIZE_STORAGE_KEY);
+      if (savedSize && savedSize in SIZES) setSize(savedSize as SizeKey);
       setLibraryName(settings.apartment_name || "작은도서관");
       if (settings.logo_url) setLogoUrl(settings.logo_url);
       // ?ids=a,b → 해당 회원만 선택 (회원 상세/추가 후 바로 인쇄)
@@ -44,6 +72,8 @@ function MemberCardPrint() {
     .sort((a, b) => compareClass(a.dong_ho, b.dong_ho) || a.name.localeCompare(b.name, "ko"));
   // 선택한 반 탭 안에서 체크된 회원만 인쇄 (반 탭 = 반별 일괄 인쇄)
   const toPrint = visible.filter((m) => selected.has(m.id));
+  const spec = SIZES[size];
+  const sheets = chunk(toPrint, spec.perPage);
 
   function toggle(id: string) {
     setSelected((prev) => {
@@ -80,7 +110,7 @@ function MemberCardPrint() {
         </div>
         <Button onClick={() => window.print()} disabled={toPrint.length === 0}>
           <Printer className="size-4 mr-1" />
-          {toPrint.length}장 인쇄
+          카드 {toPrint.length}장 인쇄 (A4 {sheets.length}장)
         </Button>
       </div>
 
@@ -118,41 +148,88 @@ function MemberCardPrint() {
                   </label>
                 ))}
               </div>
-              <p className="text-sm text-muted-foreground">
-                A4 한 장에 36장(47×29mm, 한 줄에 4개)씩 인쇄됩니다. 인쇄 창에서 배율은 100%(실제 크기), 용지당 페이지는 1로 두세요. 테두리선을 따라 잘라 코팅하면 오래 쓸 수 있어요.
-              </p>
+
             </CardContent>
           </Card>
 
-          {/* A4 한 장(4열×9행=36장)씩 묶어서 인쇄 — 장마다 강제로 페이지를 나눠 카드가 잘리지 않게 */}
-          {Array.from({ length: Math.ceil(toPrint.length / CARDS_PER_PAGE) }, (_, pi) => toPrint.slice(pi * CARDS_PER_PAGE, (pi + 1) * CARDS_PER_PAGE)).map((pageCards, pi) => (
-          <div key={pi} className="member-card-grid grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2 mb-3">
-            {pageCards.map((m) => (
-              <div key={m.id} className="member-card flex flex-col gap-1 rounded-lg border bg-white p-2 text-black">
-                <div className="flex items-center gap-1 min-w-0">
-                  <img src={logoUrl} alt="" className="member-card-logo h-4 w-auto object-contain" />
-                  <span className="member-card-lib text-[10px] font-semibold truncate">{libraryName}</span>
-                </div>
-                <div className="flex flex-1 min-h-0 items-center gap-1.5">
-                  <div className="flex-1 min-w-0 flex flex-col justify-between self-stretch">
-                    <div className="min-w-0">
-                      <p className="member-card-name text-lg font-bold leading-tight break-keep">{m.name}</p>
-                      <p className="member-card-group text-[11px] text-neutral-600 truncate">{m.dong_ho}</p>
-                    </div>
-                    {(m.book_level || m.book_count) ? (
-                      <p className="member-card-level text-[10px] leading-tight break-keep">
-                        {m.book_level && <span>{m.book_level}</span>}
-                        {m.book_level && m.book_count ? " " : ""}
-                        {m.book_count && <b>{m.book_count}권</b>}
-                      </p>
-                    ) : <span />}
-                  </div>
-                  <QrCodeSvg value={m.phone_number} className="member-card-qr size-20 shrink-0" />
-                </div>
+          <Card className="print:hidden">
+            <CardHeader>
+              <CardTitle className="text-base">카드 크기</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="grid gap-2 sm:grid-cols-3" role="radiogroup" aria-label="카드 크기">
+                {(Object.keys(SIZES) as SizeKey[]).map((key) => {
+                  const s = SIZES[key];
+                  const on = key === size;
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      role="radio"
+                      aria-checked={on}
+                      onClick={() => chooseSize(key)}
+                      className={`rounded-lg border-2 px-4 py-3 text-left transition-colors ${
+                        on ? "border-primary bg-primary/10" : "border-border hover:bg-muted/50"
+                      }`}
+                    >
+                      <span className="block text-lg font-bold">
+                        {s.label} {key === "medium" && <span className="text-sm font-medium text-muted-foreground">(추천)</span>}
+                      </span>
+                      <span className="block text-sm text-muted-foreground">{s.detail}</span>
+                      <span className="block text-sm font-semibold">A4 한 장에 {s.perPage}장</span>
+                    </button>
+                  );
+                })}
               </div>
-            ))}
-          </div>
-          ))}
+              <div className="rounded-lg bg-muted/50 p-3 text-sm leading-relaxed">
+                <p className="font-semibold mb-1">인쇄 창에서 이렇게 맞춰 주세요</p>
+                <ul className="list-disc pl-5 space-y-0.5">
+                  <li>용지: <b>A4</b>, 방향: <b>세로</b></li>
+                  <li>배율: <b>기본값(100%)</b> — &lsquo;페이지에 맞춤&rsquo;은 끄기</li>
+                  <li>여백: <b>기본값</b>, 머리글과 바닥글: <b>끄기</b></li>
+                </ul>
+                <p className="mt-2 text-muted-foreground">점선을 따라 자르고 코팅하면 오래 쓸 수 있어요. 아래 미리보기가 실제 인쇄되는 모습이에요.</p>
+              </div>
+            </CardContent>
+          </Card>
+
+          {/* 미리보기 = 인쇄본. A4 한 장씩 나누고, 줄 단위로 페이지가 넘어가서 카드가 반으로 잘리지 않음 */}
+          {toPrint.length > 0 && (
+            <div className={`qr-preview qr-size-${size}`}>
+              {sheets.map((sheetCards, si) => (
+                <section key={si} className="qr-sheet" aria-label={`A4 ${si + 1}장`}>
+                  {chunk(sheetCards, spec.cols).map((row, ri) => (
+                    <div key={ri} className="qr-row">
+                      {row.map((m) => (
+                        <div key={m.id} className="qr-card">
+                          <div className="qr-card-text">
+                            <div className="qr-card-lib">
+                              <img src={logoUrl} alt="" className="qr-card-logo" />
+                              <span>{libraryName}</span>
+                            </div>
+                            <div>
+                              <p className={`qr-card-name ${m.name.length > 4 ? "qr-card-name-long" : ""}`}>{m.name}</p>
+                              <p className="qr-card-group">{groupLines(m.dong_ho).map((line, li) => <span key={li}>{line}</span>)}</p>
+                            </div>
+                            {m.book_level || m.book_count ? (
+                              <p className="qr-card-level">
+                                {m.book_count && <b>{m.book_count}권</b>}
+                                {m.book_level && m.book_count ? " · " : ""}
+                                {m.book_level && <span>{m.book_level}</span>}
+                              </p>
+                            ) : (
+                              <span />
+                            )}
+                          </div>
+                          <QrCodeSvg value={m.phone_number} className="qr-card-qr" />
+                        </div>
+                      ))}
+                    </div>
+                  ))}
+                </section>
+              ))}
+            </div>
+          )}
         </>
       )}
     </div>

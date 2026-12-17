@@ -9,7 +9,7 @@ export function QrCodeSvg({ value, className }: { value: string; className?: str
   const [svg, setSvg] = useState("");
 
   useEffect(() => {
-    QRCode.toString(value, { type: "svg", margin: 1, errorCorrectionLevel: "M" }).then(setSvg);
+    QRCode.toString(value, { type: "svg", margin: 2, errorCorrectionLevel: "M" }).then(setSvg);
   }, [value]);
 
   return <div className={cn("[&>svg]:size-full", className)} dangerouslySetInnerHTML={{ __html: svg }} />;
