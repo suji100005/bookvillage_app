@@ -14,12 +14,12 @@ import { compareClass } from "@/lib/class-group";
 
 type Member = Awaited<ReturnType<typeof getCardMembers>>[number];
 
-// 카드 크기 3가지. A4 인쇄 영역(여백 10mm → 190×277mm) 안에 가로·세로 모두 여유를 두어
+// 카드 크기 3가지. A4 가로, 인쇄 영역(여백 10mm → 277×190mm) 안에 가로·세로 모두 여유를 두어
 // 프린터 여백이 조금 넓어도 카드가 잘리지 않게 한다. (크기 숫자는 globals.css .qr-size-* 와 맞춤)
 const SIZES = {
-  small: { label: "작게", detail: "45×30mm · 한 줄 4장", perPage: 32, cols: 4 },
-  medium: { label: "보통", detail: "60×40mm · 한 줄 3장", perPage: 18, cols: 3 },
-  large: { label: "크게", detail: "85×50mm · 한 줄 2장", perPage: 10, cols: 2 },
+  small: { label: "작게", detail: "42×26mm · 한 줄 6장", perPage: 36, cols: 6 },
+  medium: { label: "보통", detail: "52×32mm · 한 줄 5장", perPage: 25, cols: 5 },
+  large: { label: "크게", detail: "66×40mm · 한 줄 4장", perPage: 16, cols: 4 },
 } as const;
 type SizeKey = keyof typeof SIZES;
 const SIZE_STORAGE_KEY = "qr-card-size";
@@ -44,7 +44,7 @@ function MemberCardPrint() {
   const [loaded, setLoaded] = useState(false);
   const [libraryName, setLibraryName] = useState("");
   const [logoUrl, setLogoUrl] = useState("/logo.png");
-  const [size, setSize] = useState<SizeKey>("medium");
+  const [size, setSize] = useState<SizeKey>("small");
 
   function chooseSize(next: SizeKey) {
     setSize(next);
@@ -173,7 +173,7 @@ function MemberCardPrint() {
                       }`}
                     >
                       <span className="block text-lg font-bold">
-                        {s.label} {key === "medium" && <span className="text-sm font-medium text-muted-foreground">(추천)</span>}
+                        {s.label} {key === "small" && <span className="text-sm font-medium text-muted-foreground">(기본)</span>}
                       </span>
                       <span className="block text-sm text-muted-foreground">{s.detail}</span>
                       <span className="block text-sm font-semibold">A4 한 장에 {s.perPage}장</span>
@@ -184,7 +184,7 @@ function MemberCardPrint() {
               <div className="rounded-lg bg-muted/50 p-3 text-sm leading-relaxed">
                 <p className="font-semibold mb-1">인쇄 창에서 이렇게 맞춰 주세요</p>
                 <ul className="list-disc pl-5 space-y-0.5">
-                  <li>용지: <b>A4</b>, 방향: <b>세로</b></li>
+                  <li>용지: <b>A4</b>, 방향: <b>가로</b></li>
                   <li>배율: <b>기본값(100%)</b> — &lsquo;페이지에 맞춤&rsquo;은 끄기</li>
                   <li>여백: <b>기본값</b>, 머리글과 바닥글: <b>끄기</b></li>
                 </ul>

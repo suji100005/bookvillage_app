@@ -309,7 +309,7 @@
   }
   .qr-sheet {
     page: qr-cards;
-    width: 190mm !important;
+    width: 277mm !important;
     min-height: 0 !important;
     padding: 0 !important;
     margin: 0 !important;
@@ -397,25 +397,25 @@
 }
 
 /* ───────────── QR 회원카드 (미리보기 = 인쇄본) ─────────────
-   A4 세로, 여백 10mm → 인쇄 영역 190×277mm.
-   카드 묶음은 가로 ≤186mm, 세로 ≤262mm로 잡아 프린터 여백이 조금 넓어도 잘리지 않게 여유를 둔다.
+   A4 가로, 여백 10mm → 인쇄 영역 277×190mm.
+   카드 묶음은 가로 ≤272mm, 세로 ≤175mm로 잡아 프린터 여백이 조금 넓어도 잘리지 않게 여유를 둔다.
    페이지는 줄(.qr-row) 단위로만 넘어가므로 카드가 두 장에 걸쳐 잘리는 일이 없다. */
 @page qr-cards {
-  size: A4 portrait;
+  size: A4 landscape;
   margin: 10mm;
 }
 
 .qr-size-small {
-  --qr-w: 45mm; --qr-h: 30mm; --qr-gap: 2mm; --qr-pad: 1.8mm;
-  --qr-code: 21mm; --qr-name: 11.5pt; --qr-meta: 7pt; --qr-lib: 5.5pt; --qr-logo: 3mm;
+  --qr-w: 42mm; --qr-h: 26mm; --qr-gap: 2mm; --qr-pad: 1.6mm;
+  --qr-code: 19mm; --qr-name: 10.5pt; --qr-meta: 6.5pt; --qr-lib: 5pt; --qr-logo: 2.6mm;
 }
 .qr-size-medium {
-  --qr-w: 60mm; --qr-h: 40mm; --qr-gap: 3mm; --qr-pad: 2.5mm;
-  --qr-code: 30mm; --qr-name: 16pt; --qr-meta: 9pt; --qr-lib: 7pt; --qr-logo: 4mm;
+  --qr-w: 52mm; --qr-h: 32mm; --qr-gap: 2.5mm; --qr-pad: 2mm;
+  --qr-code: 24mm; --qr-name: 13pt; --qr-meta: 8pt; --qr-lib: 6pt; --qr-logo: 3.2mm;
 }
 .qr-size-large {
-  --qr-w: 85mm; --qr-h: 50mm; --qr-gap: 3mm; --qr-pad: 3.5mm;
-  --qr-code: 38mm; --qr-name: 22pt; --qr-meta: 11pt; --qr-lib: 8.5pt; --qr-logo: 5mm;
+  --qr-w: 66mm; --qr-h: 40mm; --qr-gap: 2.5mm; --qr-pad: 2.5mm;
+  --qr-code: 30mm; --qr-name: 16pt; --qr-meta: 9pt; --qr-lib: 7pt; --qr-logo: 4mm;
 }
 
 /* 화면 미리보기: 회색 바탕 위에 A4 용지를 줄여서 보여줌 */
@@ -429,13 +429,13 @@
   background: oklch(0.93 0.005 85);
   zoom: 0.45;
 }
-@media (min-width: 640px) { .qr-preview { zoom: 0.65; } }
-@media (min-width: 1280px) { .qr-preview { zoom: 0.8; } }
+@media (min-width: 640px) { .qr-preview { zoom: 0.5; } }
+@media (min-width: 1280px) { .qr-preview { zoom: 0.62; } }
 
 .qr-sheet {
   box-sizing: border-box;
-  width: 210mm;
-  min-height: 297mm;
+  width: 297mm;
+  min-height: 210mm;
   padding: 10mm;
   background: #fff;
   color: #000;
