@@ -7,9 +7,8 @@ import { Card, CardContent } from "@/components/ui/card";
 import {
   AlertTriangle,
   ChevronLeft,
-  Candy,
 } from "lucide-react";
-import { getMyRentals, getMyNotifications, markNotificationsRead } from "@/app/actions/rentals";
+import { getMyNotifications, markNotificationsRead } from "@/app/actions/rentals";
 import { useQuery } from "@tanstack/react-query";
 
 type NotificationItem = {
@@ -20,23 +19,13 @@ type NotificationItem = {
   days: number;
 };
 
-type PastRental = {
-  id: string;
-  book: { id: string; title: string; author: string; cover_image: string | null };
-  has_report: boolean;
-};
-
 async function fetchNotificationsData() {
-  const [notifResult, rentals] = await Promise.all([
-    getMyNotifications(),
-    getMyRentals(),
-  ]);
+  const notifResult = await getMyNotifications();
   if (notifResult.unread_count > 0) {
     markNotificationsRead().catch(() => {});
   }
   return {
     notifications: notifResult.notifications as NotificationItem[],
-    unreportedBooks: (rentals.past_rentals as PastRental[]).filter((r) => !r.has_report),
   };
 }
 
@@ -49,7 +38,6 @@ export default function MyNotificationsPage() {
   });
 
   const notifications = data?.notifications ?? [];
-  const unreportedBooks = data?.unreportedBooks ?? [];
 
   return (
     <div className="flex flex-1 flex-col overflow-hidden">
@@ -75,7 +63,7 @@ export default function MyNotificationsPage() {
               </div>
             ))}
           </div>
-        ) : notifications.length === 0 && unreportedBooks.length === 0 ? (
+        ) : notifications.length === 0 ? (
           <p className="text-[clamp(1.1rem,2.5vw,1.4rem)] text-muted-foreground text-center py-16">
             알림이 없습니다
           </p>
@@ -119,34 +107,6 @@ export default function MyNotificationsPage() {
                 </CardContent>
               </Card>
             ))}
-
-            {unreportedBooks.length > 0 && (
-              <>
-                {notifications.length > 0 && <div className="border-t my-1" />}
-                {unreportedBooks.map((rental) => (
-                  <Card
-                    key={`report-${rental.id}`}
-                    className="border-yellow-400/50 bg-yellow-50/50 dark:bg-yellow-950/20 cursor-pointer active:scale-[0.98] transition-transform"
-                    onClick={() => router.push("/mypage/returned")}
-                  >
-                    <CardContent className="p-[clamp(0.75rem,1.5vw,1.25rem)]">
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="min-w-0">
-                          <p className="text-[clamp(1rem,2.2vw,1.3rem)] font-semibold truncate">{rental.book.title}</p>
-                          <p className="text-[clamp(0.85rem,1.8vw,1rem)] text-muted-foreground mt-1">
-                            독서록을 써보세요! 감상을 나누고 젤리도 받아가세요
-                          </p>
-                        </div>
-                        <div className="flex items-center gap-1 shrink-0 bg-yellow-100 dark:bg-yellow-900/50 rounded-full px-2.5 py-1">
-                          <Candy className="size-[clamp(0.85rem,1.8vw,1rem)] text-yellow-600" />
-                          <span className="text-[clamp(0.8rem,1.7vw,0.95rem)] font-bold text-yellow-600">+10</span>
-                        </div>
-                      </div>
-                    </CardContent>
-                  </Card>
-                ))}
-              </>
-            )}
           </>
         )}
       </main>

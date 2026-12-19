@@ -685,27 +685,18 @@ export async function getMyRentals() {
       .limit(20),
   ])
 
-  // 반납 완료 도서의 퀴즈/독서록 존재 여부 (병렬)
+  // 반납 완료 도서의 퀴즈 존재 여부
   const pastBookIds = (pastRentals ?? []).map((r) => (r.book as { id: string }).id)
 
   let quizBookIds: string[] = []
-  let reportBookIds: string[] = []
 
   if (pastBookIds.length > 0) {
-    const [{ data: quizzes }, { data: reports }] = await Promise.all([
-      supabase
-        .from('quizzes')
-        .select('book_id')
-        .in('book_id', pastBookIds),
-      supabase
-        .from('book_reports')
-        .select('book_id')
-        .eq('user_id', userId)
-        .in('book_id', pastBookIds),
-    ])
+    const { data: quizzes } = await supabase
+      .from('quizzes')
+      .select('book_id')
+      .in('book_id', pastBookIds)
 
     quizBookIds = [...new Set((quizzes ?? []).map((q) => q.book_id))]
-    reportBookIds = (reports ?? []).map((r) => r.book_id)
   }
 
   return {
@@ -730,7 +721,6 @@ export async function getMyRentals() {
         rented_at: r.rented_at,
         returned_at: r.returned_at!,
         has_quiz: quizBookIds.includes(book.id),
-        has_report: reportBookIds.includes(book.id),
       }
     }),
   }

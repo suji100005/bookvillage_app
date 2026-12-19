@@ -12,7 +12,6 @@ export default function JellySettingsPage() {
   const router = useRouter();
   const [jellyCheckout, setJellyCheckout] = useState("");
   const [jellyReturn, setJellyReturn] = useState("");
-  const [jellyReport, setJellyReport] = useState("");
   const [jellyQuiz, setJellyQuiz] = useState("");
   const [loaded, setLoaded] = useState(false);
   const [savingKey, setSavingKey] = useState<string | null>(null);
@@ -22,7 +21,6 @@ export default function JellySettingsPage() {
     getLibrarySettings().then((s) => {
       setJellyCheckout(s.jelly_checkout || "5");
       setJellyReturn(s.jelly_return || "5");
-      setJellyReport(s.jelly_report || "10");
       setJellyQuiz(s.jelly_quiz || "3");
       setLoaded(true);
     });
@@ -47,7 +45,6 @@ export default function JellySettingsPage() {
   const items = [
     { key: "jelly_checkout", label: "도서 대출", value: jellyCheckout, setter: setJellyCheckout },
     { key: "jelly_return", label: "도서 반납", value: jellyReturn, setter: setJellyReturn },
-    { key: "jelly_report", label: "독서록 작성", value: jellyReport, setter: setJellyReport },
     { key: "jelly_quiz", label: "퀴즈 정답", value: jellyQuiz, setter: setJellyQuiz },
   ];
 

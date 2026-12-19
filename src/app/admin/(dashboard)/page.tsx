@@ -35,7 +35,6 @@ import {
   Star,
   AlertTriangle,
   Loader2,
-  PenLine,
   Search,
   ChevronLeft,
   ChevronRight,
@@ -276,10 +275,6 @@ export default function AdminDashboardPage() {
                 <Star className="size-4" />
                 인기 도서
               </TabsTrigger>
-              <TabsTrigger value="reviewers" className="gap-1.5">
-                <PenLine className="size-4" />
-                독서록 작성자
-              </TabsTrigger>
             </TabsList>
 
             <TabsContent value="readers">
@@ -372,56 +367,6 @@ export default function AdminDashboardPage() {
                             </TableCell>
                             <TableCell className="text-right font-semibold">
                               {book.rental_count}회
-                            </TableCell>
-                          </TableRow>
-                        ))}
-                      </TableBody>
-                    </Table>
-                  )}
-                </CardContent>
-              </Card>
-            </TabsContent>
-
-            <TabsContent value="reviewers">
-              <Card>
-                <CardHeader>
-                  <CardTitle className="text-base">
-                    {periodLabel} 우수 독서록 작성자 TOP 10
-                  </CardTitle>
-                </CardHeader>
-                <CardContent>
-                  {stats?.top_reviewers.length === 0 ? (
-                    <p className="text-sm text-muted-foreground text-center py-8">
-                      해당 기간에 독서록이 없습니다.
-                    </p>
-                  ) : (
-                    <Table>
-                      <TableHeader>
-                        <TableRow>
-                          <TableHead className="w-16">순위</TableHead>
-                          <TableHead>이름</TableHead>
-                          <TableHead className="hidden sm:table-cell">
-                            동/호수
-                          </TableHead>
-                          <TableHead className="text-right">독서록 수</TableHead>
-                        </TableRow>
-                      </TableHeader>
-                      <TableBody>
-                        {stats?.top_reviewers.map((reviewer, i) => (
-                          <TableRow
-                            key={i}
-                            className="cursor-pointer hover:bg-muted/50"
-                            onClick={() => router.push(`/admin/residents/${reviewer.user_id}`)}
-                          >
-                            <TableCell>{getRankBadge(i + 1)}</TableCell>
-                            <TableCell className="font-medium text-primary">
-                              {reviewer.user.name}
-                            </TableCell>
-                            <TableCell className="hidden sm:table-cell text-muted-foreground">
-                              {reviewer.user.dong_ho}
-                            </TableCell>
-                            <TableCell className="text-right font-semibold">
-                              {reviewer.report_count}편
                             </TableCell>
                           </TableRow>
                         ))}

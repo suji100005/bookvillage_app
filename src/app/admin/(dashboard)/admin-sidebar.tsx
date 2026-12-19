@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Menu, X, LogOut, LayoutDashboard, BookPlus, BookCheck, BookDown, Settings, Trash2, AlertTriangle, Library, Users, Trophy, ClipboardCheck, Barcode, UserCircle, Megaphone, Sticker, FileText, UserPlus, CalendarRange, Newspaper, Receipt, UserRound, QrCode, ArrowRightLeft, FolderOpen, Archive, History, ChevronDown, ChevronRight } from "lucide-react";
+import { Menu, X, LogOut, LayoutDashboard, BookPlus, BookCheck, BookDown, Settings, Trash2, AlertTriangle, Library, Users, Trophy, ClipboardCheck, Barcode, UserCircle, Megaphone, Sticker, UserPlus, CalendarRange, Newspaper, Receipt, UserRound, QrCode, ArrowRightLeft, FolderOpen, Archive, History, ChevronDown, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { adminSignOut, getCurrentUser } from "@/app/actions/auth";
 import { getPublicSettings } from "@/app/actions/settings";
@@ -40,7 +40,6 @@ const extraNavItems: NavLinkItem[] = [
   { href: "/admin/guest-checkout", label: "비회원 대출", icon: UserPlus },
   { href: "/admin/guests", label: "비회원 목록", icon: UserRound },
   { href: "/admin/rankings", label: "랭킹", icon: Trophy },
-  { href: "/admin/reports", label: "독서록", icon: FileText },
   { href: "/admin/notices", label: "공지사항", icon: Megaphone },
   { href: "/admin/files", label: "자료실", icon: FolderOpen },
   { href: "/admin/books/logo-print", label: "로고 인쇄", icon: Sticker },

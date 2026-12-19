@@ -46,7 +46,7 @@ import { getShelves } from "@/app/actions/shelves";
 import { uploadBookCoverImage } from "@/lib/storage";
 import type { Book } from "@/types";
 
-type BookDetail = Book & { avg_rating: number | null; review_count: number; featured_until?: string | null; created_by_name?: string | null };
+type BookDetail = Book & { featured_until?: string | null; created_by_name?: string | null };
 type RentalRecord = Awaited<ReturnType<typeof getBookRentals>>[number] & { user_id?: string };
 type CoverCandidate = { source: string; title: string; authors: string; cover_url: string; isbn: string };
 
@@ -261,14 +261,6 @@ export default function AdminBookDetailPage() {
               <Badge variant={book.is_available ? "default" : "secondary"}>
                 {book.is_available ? "대출 가능" : "대출 중"}
               </Badge>
-              {book.avg_rating !== null && (
-                <p className="text-sm">
-                  {"★".repeat(Math.round(book.avg_rating))}{" "}
-                  <span className="text-muted-foreground">
-                    {book.avg_rating.toFixed(1)} ({book.review_count}개 리뷰)
-                  </span>
-                </p>
-              )}
             </div>
           </div>
 

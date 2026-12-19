@@ -47,27 +47,24 @@ export async function deleteRental(rentalId: string): Promise<ActionResult> {
 export type ResidentDeleteInfo = {
   rentalCount: number
   activeCount: number
-  reportCount: number
 }
 
 // 삭제 전 확인 창에 보여줄 숫자
 export async function getResidentDeleteInfo(userId: string): Promise<ResidentDeleteInfo | null> {
   if (!(await requireAdmin())) return null
-  const [all, active, reports] = await Promise.all([
+  const [all, active] = await Promise.all([
     supabaseAdmin.from('rentals').select('id', { count: 'exact', head: true }).eq('user_id', userId),
     supabaseAdmin.from('rentals').select('id', { count: 'exact', head: true }).eq('user_id', userId).is('returned_at', null),
-    supabaseAdmin.from('book_reports').select('id', { count: 'exact', head: true }).eq('user_id', userId),
   ])
   return {
     rentalCount: all.count ?? 0,
     activeCount: active.count ?? 0,
-    reportCount: reports.count ?? 0,
   }
 }
 
 // 회원(원생) 삭제.
 // - 아직 반납 안 한 책이 있으면 삭제하지 않는다 (책 상태가 꼬이지 않게: 먼저 반납 처리하거나 그 대여 기록을 지우기).
-// - 지난 대여 기록·독서록·퀴즈 기록·젤리도 함께 삭제된다.
+// - 지난 대여 기록·퀴즈 기록·젤리도 함께 삭제된다.
 export async function deleteResident(userId: string): Promise<ActionResult<{ deletedRentals: number }>> {
   const admin = await requireAdmin()
   if (!admin) return { success: false, error: '권한이 없습니다.' }
@@ -114,12 +111,11 @@ export async function deleteResident(userId: string): Promise<ActionResult<{ del
   }
 
   const results = await Promise.all([
-    supabaseAdmin.from('book_reports').delete().eq('user_id', userId),
     supabaseAdmin.from('quiz_attempts').delete().eq('user_id', userId),
     supabaseAdmin.from('market_items').delete().eq('user_id', userId),
   ])
   if (results.some((r) => r.error)) {
-    return { success: false, error: '독서록·퀴즈 기록 삭제에 실패했습니다. 다시 시도해 주세요.' }
+    return { success: false, error: '퀴즈 기록 삭제에 실패했습니다. 다시 시도해 주세요.' }
   }
 
   // 로그인 계정 삭제 → 프로필·젤리는 ON DELETE CASCADE로 함께 삭제

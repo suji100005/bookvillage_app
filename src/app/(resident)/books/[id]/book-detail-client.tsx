@@ -18,7 +18,7 @@ import type { Book } from "@/types";
 
 type RecommendedBook = { id: string; title: string; author: string; cover_image: string | null };
 
-type BookDetail = Book & { avg_rating: number | null; review_count: number };
+type BookDetail = Book;
 
 type Shelf = {
   id: string;
@@ -204,14 +204,6 @@ export function BookDetailClient({ book, shelves: rawShelves }: BookDetailClient
           {book.publisher && (
             <p className="text-[clamp(1rem,2.2vw,1.4rem)] text-muted-foreground">
               출판사: {book.publisher}
-            </p>
-          )}
-          {book.avg_rating !== null && (
-            <p className="text-[clamp(1rem,2.2vw,1.4rem)]">
-              {"★".repeat(Math.round(book.avg_rating))}{" "}
-              <span className="text-muted-foreground">
-                {book.avg_rating.toFixed(1)} ({book.review_count}개 리뷰)
-              </span>
             </p>
           )}
         </div>

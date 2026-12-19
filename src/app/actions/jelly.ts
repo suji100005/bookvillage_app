@@ -269,11 +269,6 @@ export async function awardJellyForCancel(userId: string, bookTitle: string, boo
   if (deduct > 0) await awardJelly(userId, -deduct, 'checkout_cancel', bookTitle, bookId)
 }
 
-export async function awardJellyForReport(userId: string, bookTitle: string, bookId: string) {
-  const amount = await getJellySettingValue('jelly_report', 10)
-  if (amount > 0) await awardJelly(userId, amount, 'report', bookTitle, bookId)
-}
-
 export async function awardJellyForQuiz(userId: string, bookTitle: string, bookId: string) {
   const amount = await getJellySettingValue('jelly_quiz', 3)
   if (amount > 0) await awardJelly(userId, amount, 'quiz', bookTitle, bookId)

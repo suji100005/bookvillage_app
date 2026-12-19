@@ -12,10 +12,8 @@ import {
   Candy,
   ChevronRight,
   Clock,
-  FileText,
   ShieldCheck,
   Megaphone,
-  BookHeart,
 } from "lucide-react";
 import { signOut } from "@/app/actions/auth";
 import { getMyPageData } from "@/app/actions/mypage";
@@ -51,8 +49,6 @@ export default function MyPage() {
   const activeCount = data?.activeCount ?? 0;
   const overdueCount = data?.overdueCount ?? 0;
   const pastCount = data?.pastCount ?? 0;
-  const unreportedCount = data?.unreportedCount ?? 0;
-  const reportCount = data?.reportCount ?? 0;
   const unreadNotif = data?.unreadNotif ?? 0;
   const notifCount = data?.notifCount ?? 0;
   const jellyBalance = data?.jellyBalance ?? 0;
@@ -102,21 +98,6 @@ export default function MyPage() {
       icon: CheckCircle2,
       label: "반납완료 도서",
       badge: pastCount > 0 ? `${pastCount}권` : undefined,
-      badgeVariant: "secondary" as const,
-    },
-    {
-      href: "/mypage/returned",
-      icon: FileText,
-      label: "독서록 쓰기",
-      badge: unreportedCount > 0 ? `${unreportedCount}권` : undefined,
-      badgeVariant: "default" as const,
-      badgeClass: unreportedCount > 0 ? "bg-yellow-500 text-white" : "",
-    },
-    {
-      href: "/mypage/reports",
-      icon: BookHeart,
-      label: "내 독서록",
-      badge: reportCount > 0 ? `${reportCount}편` : undefined,
       badgeVariant: "secondary" as const,
     },
     {

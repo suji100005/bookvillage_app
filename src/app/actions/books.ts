@@ -92,12 +92,6 @@ export async function getBookById(bookId: string) {
 
   if (error || !book) return null
 
-  const { data: ratings } = await supabase
-    .from('book_ratings')
-    .select('avg_rating, review_count')
-    .eq('book_id', bookId)
-    .single()
-
   // 등록자 이름 조회
   let createdByName: string | null = null
   const createdById = (book as { created_by?: string | null }).created_by
@@ -112,8 +106,6 @@ export async function getBookById(bookId: string) {
 
   return {
     ...(book as NonNullable<typeof book>),
-    avg_rating: (ratings as { avg_rating: number; review_count: number } | null)?.avg_rating ?? null,
-    review_count: (ratings as { avg_rating: number; review_count: number } | null)?.review_count ?? 0,
     created_by_name: createdByName,
   }
 }

@@ -354,7 +354,6 @@ export default function AdminResidentDetailPage() {
     switch (reason) {
       case "checkout": return "도서 대출";
       case "return": return "도서 반납";
-      case "report": return "독서록 작성";
       case "quiz": return "퀴즈 정답";
       case "admin_give": return "관리자 지급";
       case "admin_deduct": return "관리자 차감";
@@ -817,7 +816,7 @@ export default function AdminResidentDetailPage() {
           {!deleteInfo ? (
             <>
               <p className="text-sm text-muted-foreground">
-                퇴원한 원생 등을 목록에서 지웁니다. 대여 기록·독서록·젤리도 함께 지워지고 되돌릴 수 없어요.
+                퇴원한 원생 등을 목록에서 지웁니다. 대여 기록·젤리도 함께 지워지고 되돌릴 수 없어요.
               </p>
               <Button variant="outline" className="text-destructive border-destructive/50" onClick={openDeleteConfirm} disabled={isDeleting}>
                 {isDeleting ? <Loader2 className="size-4 mr-1 animate-spin" /> : <Trash2 className="size-4 mr-1" />}
@@ -836,7 +835,7 @@ export default function AdminResidentDetailPage() {
             <div className="rounded-lg border border-destructive/40 bg-destructive/5 p-3 space-y-3">
               <p className="text-sm">
                 <b>{profile.name}</b> 회원을 삭제하면 대여 기록 <b>{deleteInfo.rentalCount}건</b>
-                {deleteInfo.reportCount > 0 && <>, 독서록 <b>{deleteInfo.reportCount}건</b></>}, 젤리 기록이 함께 지워지고
+                , 젤리 기록이 함께 지워지고
                 {isCardMember && " QR 카드도 더 이상 쓸 수 없게 되며,"} <b>되돌릴 수 없습니다.</b>
               </p>
               <div className="space-y-1.5">

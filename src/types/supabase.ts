@@ -451,51 +451,6 @@ export type Database = {
           },
         ]
       }
-      book_reports: {
-        Row: {
-          id: string
-          book_id: string
-          user_id: string
-          rating: number
-          review: string
-          created_at: string
-          updated_at: string
-        }
-        Insert: {
-          id?: string
-          book_id: string
-          user_id: string
-          rating: number
-          review: string
-          created_at?: string
-          updated_at?: string
-        }
-        Update: {
-          id?: string
-          book_id?: string
-          user_id?: string
-          rating?: number
-          review?: string
-          created_at?: string
-          updated_at?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "book_reports_book_id_fkey"
-            columns: ["book_id"]
-            isOneToOne: false
-            referencedRelation: "books"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "book_reports_user_id_fkey"
-            columns: ["user_id"]
-            isOneToOne: false
-            referencedRelation: "profiles"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
       notifications: {
         Row: {
           id: string
@@ -835,14 +790,6 @@ export type Database = {
           user_phone: string
           notified_7day: boolean
           notified_30day: boolean
-        }
-        Relationships: []
-      }
-      book_ratings: {
-        Row: {
-          book_id: string
-          review_count: number
-          avg_rating: number
         }
         Relationships: []
       }

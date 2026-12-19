@@ -21,7 +21,6 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   Trophy,
   Star,
-  PenLine,
   Candy,
   Loader2,
   Search,
@@ -159,7 +158,7 @@ export default function AdminRankingsPage() {
       ) : (
         <Tabs defaultValue="readers">
           <Card>
-            <TabsList className="w-full grid grid-cols-4 !h-auto p-1.5 bg-muted/50 rounded-b-none border-b">
+            <TabsList className="w-full grid grid-cols-3 !h-auto p-1.5 bg-muted/50 rounded-b-none border-b">
               <TabsTrigger value="readers" className="gap-1.5 py-2.5 text-sm">
                 <Trophy className="size-4" />
                 <span className="hidden sm:inline">다독왕</span>
@@ -169,11 +168,6 @@ export default function AdminRankingsPage() {
                 <Star className="size-4" />
                 <span className="hidden sm:inline">인기 도서</span>
                 <span className="sm:hidden">인기</span>
-              </TabsTrigger>
-              <TabsTrigger value="reviewers" className="gap-1.5 py-2.5 text-sm">
-                <PenLine className="size-4" />
-                <span className="hidden sm:inline">독서록</span>
-                <span className="sm:hidden">독서록</span>
               </TabsTrigger>
               <TabsTrigger value="jelly" className="gap-1.5 py-2.5 text-sm">
                 <Candy className="size-4" />
@@ -290,64 +284,6 @@ export default function AdminRankingsPage() {
                             </div>
                           </div>
                           <span className="font-semibold">{book.rental_count}회</span>
-                        </div>
-                      ))}
-                    </div>
-                  </>
-                )}
-              </CardContent>
-          </TabsContent>
-
-          {/* 독서록 작성자 */}
-          <TabsContent value="reviewers" className="mt-0">
-              <CardContent className="pt-5">
-                {!stats || stats.top_reviewers.length === 0 ? (
-                  <p className="text-sm text-muted-foreground text-center py-8">
-                    해당 기간에 독서록이 없습니다.
-                  </p>
-                ) : (
-                  <>
-                    <div className="hidden md:block">
-                      <Table>
-                        <TableHeader>
-                          <TableRow>
-                            <TableHead className="w-16">순위</TableHead>
-                            <TableHead>이름</TableHead>
-                            <TableHead>동/호수</TableHead>
-                            <TableHead className="text-right">독서록 수</TableHead>
-                          </TableRow>
-                        </TableHeader>
-                        <TableBody>
-                          {stats.top_reviewers.map((reviewer, i) => (
-                            <TableRow
-                              key={reviewer.user_id}
-                              className="cursor-pointer hover:bg-muted/50"
-                              onClick={() => router.push(`/admin/residents/${reviewer.user_id}`)}
-                            >
-                              <TableCell>{getRankBadge(i + 1)}</TableCell>
-                              <TableCell className="font-medium text-primary">{reviewer.user.name}</TableCell>
-                              <TableCell className="text-muted-foreground">{reviewer.user.dong_ho}</TableCell>
-                              <TableCell className="text-right font-semibold">{reviewer.report_count}편</TableCell>
-                            </TableRow>
-                          ))}
-                        </TableBody>
-                      </Table>
-                    </div>
-                    <div className="md:hidden space-y-2">
-                      {stats.top_reviewers.map((reviewer, i) => (
-                        <div
-                          key={reviewer.user_id}
-                          className="border rounded-lg p-3 flex items-center justify-between cursor-pointer hover:bg-muted/50"
-                          onClick={() => router.push(`/admin/residents/${reviewer.user_id}`)}
-                        >
-                          <div className="flex items-center gap-3">
-                            {getRankBadge(i + 1)}
-                            <div>
-                              <p className="text-sm font-medium text-primary">{reviewer.user.name}</p>
-                              <p className="text-xs text-muted-foreground">{reviewer.user.dong_ho}</p>
-                            </div>
-                          </div>
-                          <span className="font-semibold">{reviewer.report_count}편</span>
                         </div>
                       ))}
                     </div>

@@ -20,7 +20,6 @@ function jellyReasonLabel(reason: string): string {
     case "checkout": return "도서 대출";
     case "checkout_cancel": return "대여 취소";
     case "return": return "도서 반납";
-    case "report": return "독서록 작성";
     case "quiz": return "퀴즈 정답";
     case "admin_give": return "관리자 지급";
     case "admin_deduct": return "관리자 차감";
@@ -109,7 +108,7 @@ export default function MyJellyPage() {
         <div className="rounded-lg bg-muted/50 p-[clamp(0.8rem,1.5vw,1.2rem)]">
           <p className="text-[clamp(0.9rem,2vw,1.1rem)] font-medium mb-2">젤리 획득 방법</p>
           <div className="space-y-1.5 text-[clamp(0.8rem,1.7vw,0.95rem)] text-muted-foreground">
-            <p>도서 대출 +5 / 반납 +5 / 독서록 작성 +10 / 퀴즈 정답 +3</p>
+            <p>도서 대출 +5 / 반납 +5 / 퀴즈 정답 +3</p>
           </div>
         </div>
 

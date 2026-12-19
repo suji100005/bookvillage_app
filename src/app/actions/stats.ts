@@ -23,11 +23,6 @@ interface DashboardStats {
     book: { title: string; author: string; cover_image: string | null }
     rental_count: number
   }[]
-  top_reviewers: {
-    user_id: string
-    user: { name: string; dong_ho: string }
-    report_count: number
-  }[]
 }
 
 export async function getDashboardStats(
@@ -125,29 +120,6 @@ export async function getDashboardStats(
       rental_count: b.count,
     }))
 
-  // 우수 독서록 작성자 TOP 10
-  const { data: reviewerData } = await supabase
-    .from('book_reports')
-    .select('user_id, profiles!book_reports_user_id_fkey(name, dong_ho)')
-    .gte('created_at', startDate)
-    .lte('created_at', endDate + 'T23:59:59')
-
-  const reviewerCounts = new Map<string, { name: string; dong_ho: string; count: number }>()
-  for (const r of reviewerData ?? []) {
-    const profile = r.profiles as { name: string; dong_ho: string } | null
-    if (!profile) continue
-    const existing = reviewerCounts.get(r.user_id)
-    if (existing) {
-      existing.count++
-    } else {
-      reviewerCounts.set(r.user_id, { name: profile.name, dong_ho: profile.dong_ho, count: 1 })
-    }
-  }
-  const top_reviewers = [...reviewerCounts.entries()]
-    .sort((a, b) => b[1].count - a[1].count)
-    .slice(0, 10)
-    .map(([userId, r]) => ({ user_id: userId, user: { name: r.name, dong_ho: r.dong_ho }, report_count: r.count }))
-
   return {
     summary: {
       total_rentals: totalRentals ?? 0,
@@ -158,7 +130,6 @@ export async function getDashboardStats(
     },
     top_readers,
     popular_books,
-    top_reviewers,
   }
 }
 

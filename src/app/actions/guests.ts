@@ -202,11 +202,8 @@ export async function mergeGuests(keepId: string, removeId: string): Promise<Act
     .select('id')
   if (moveError) return { success: false, error: '대출 기록 옮기기에 실패했습니다.' }
 
-  // 비회원은 보통 없지만, 혹시 남은 독서록·퀴즈 기록도 함께 옮김 (삭제가 막히지 않게)
-  await Promise.all([
-    supabaseAdmin.from('book_reports').update({ user_id: keep.id }).eq('user_id', remove.id),
-    supabaseAdmin.from('quiz_attempts').update({ user_id: keep.id }).eq('user_id', remove.id),
-  ])
+  // 비회원은 보통 없지만, 혹시 남은 퀴즈 기록도 함께 옮김 (삭제가 막히지 않게)
+  await supabaseAdmin.from('quiz_attempts').update({ user_id: keep.id }).eq('user_id', remove.id)
 
   // auth 계정 삭제 → 프로필은 ON DELETE CASCADE로 함께 삭제
   const { error: deleteError } = await supabaseAdmin.auth.admin.deleteUser(remove.id)
