@@ -11,7 +11,7 @@ function fmt(d: string) {
 }
 
 // 대출 중인 책 반납일 연장 버튼 (관리자 회원 상세):
-// 달력+ → "반납일 12/23 → [12/30] [연장] [취소]" (날짜는 바꿀 수 있음)
+// 달력+ → "반납일 12/23 → 12/26 (오늘부터 7일) [연장] [취소]"
 export function ExtendRentalButton({
   rentalId,
   bookTitle,
@@ -77,14 +77,7 @@ export function ExtendRentalButton({
       className="flex flex-wrap items-center justify-end gap-1.5 rounded-md border border-primary/40 bg-primary/5 px-2 py-1"
       onClick={(e) => e.stopPropagation()}
     >
-      <span className="text-xs">반납일 {current ? fmt(current) : "…"} →</span>
-      <input
-        type="date"
-        value={date}
-        onChange={(e) => setDate(e.target.value)}
-        className="h-7 rounded border bg-background px-1.5 text-xs"
-        aria-label="새 반납일"
-      />
+      <span className="text-xs">반납일 {current ? fmt(current) : "…"} → {date ? fmt(date) : "…"} (오늘부터 7일)</span>
       <Button size="sm" className="h-7" onClick={handleExtend} disabled={isPending || !date}>
         {isPending && <Loader2 className="size-3 mr-1 animate-spin" />}
         연장

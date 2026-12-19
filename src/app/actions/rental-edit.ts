@@ -27,21 +27,12 @@ async function loadRental(rentalId: string): Promise<RentalRow | null> {
   return (data as RentalRow | null) ?? null
 }
 
-// 연장 기본값: (지금 반납일과 오늘 중 늦은 날) 이후 첫 수업 요일 + 대여 기간
-// 예) 화요일반, 반납일 12/23(화) → 12/30(화). 이미 연체면 오늘 기준으로 다음 수업일 + 대여 기간
+// 연장: 누른 날(오늘, 한국 시간)로부터 7일 뒤로 반납일을 바꿈
+const EXTEND_DAYS = 7
+
 async function suggestExtendedDue(rental: RentalRow): Promise<string> {
-  const today = getKSTDateString()
-  const base = rental.due_date > today ? rental.due_date : today
-  const [{ data: book }, { data: setting }, { data: profile }] = await Promise.all([
-    supabaseAdmin.from('books').select('rental_days').eq('id', rental.book_id).maybeSingle(),
-    supabaseAdmin.from('library_settings').select('value').eq('key', 'rental_days').maybeSingle(),
-    supabaseAdmin.from('profiles').select('dong_ho').eq('id', rental.user_id).maybeSingle(),
-  ])
-  const defaultDays = setting ? parseInt(setting.value as string, 10) || 14 : 14
-  const days = (book?.rental_days as number | null) ?? defaultDays
-  let next = computeDueDate(base, profile?.dong_ho as string | null, days)
-  if (next <= base) next = computeDueDate(base, null, days)
-  return next
+  void rental
+  return computeDueDate(getKSTDateString(), null, EXTEND_DAYS)
 }
 
 async function setDueDate(rentalId: string, dueDate: string): Promise<ActionResult<{ due_date: string }>> {

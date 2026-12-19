@@ -111,7 +111,7 @@ export function KioskPanel({
   // 같은 요일 반의 다음 학생 (하루치 대출을 연달아 처리)
   const [nextMember, setNextMember] = useState<NextMember | null>(null);
   const [reRentAsk, setReRentAsk] = useState<ReRentAsk | null>(null);
-  // 대여 기록 수정 모드 (선생님용: 반납일 연장 · 잘못 찍은 기록 삭제)
+  // 대여 기록 삭제 모드 (선생님용: 잘못 찍은 기록 지우기). 연장 버튼은 대출 중인 책에 늘 보임
   const [editMode, setEditMode] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const reRentRef = useRef<ReRentAsk | null>(null);
@@ -623,14 +623,14 @@ export function KioskPanel({
                   }`}
                 >
                   <Pencil className="size-3.5" />
-                  {editMode ? "수정 끝" : "수정"}
+                  {editMode ? "삭제 끝" : "기록 삭제"}
                 </button>
               )}
             </div>
           </div>
           {editMode && (
             <p className="px-4 py-2 text-sm text-muted-foreground bg-accent/50 border-b border-border">
-              연장: 다음 수업일 기준으로 반납일을 한 번 더 늘려요 · 삭제: 잘못 찍은 기록을 지워요
+              삭제: 잘못 찍은 기록을 지워요
             </p>
           )}
           {rentals.length === 0 ? (
@@ -666,12 +666,12 @@ export function KioskPanel({
                         {overdue ? "연체" : isNew ? "방금" : "대출 중"}
                       </span>
                     )}
-                    {editMode && active ? (
+                    {allowReturn && active ? (
                       <span className="shrink-0 w-[5.5rem] text-right text-sm tabular-nums">~{formatKDate(b.due_date, true)} 반납</span>
                     ) : (
                       <span className="shrink-0 w-[5.5rem] text-right text-sm tabular-nums">{formatKDate(b.rented_at, true)} 대여</span>
                     )}
-                    {editMode && confirmDeleteId !== b.id && (
+                    {allowReturn && confirmDeleteId !== b.id && (active || editMode) && (
                       <span className="shrink-0 flex items-center gap-1.5">
                         {active && (
                           <button
@@ -684,6 +684,7 @@ export function KioskPanel({
                             연장
                           </button>
                         )}
+                        {editMode && (
                         <button
                           type="button"
                           disabled={busy}
@@ -694,6 +695,7 @@ export function KioskPanel({
                           <Trash2 className="size-4" />
                           삭제
                         </button>
+                        )}
                       </span>
                     )}
                     {editMode && confirmDeleteId === b.id && (

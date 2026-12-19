@@ -943,18 +943,20 @@ export async function getBookRentals(bookId: string) {
   const admin = await getCurrentUser()
   if (!admin || admin.role !== 'admin') return []
 
-  const supabase = await createClient()
-  const { data } = await supabase
+  // rentals에는 profiles를 가리키는 외래키가 여러 개(user_id, checked_out_by, returned_by)라
+  // 어느 쪽인지 지정해야 함. 지정하지 않으면 조회가 실패해 이력이 비어 보였음
+  const { data, error } = await supabaseAdmin
     .from('rentals')
-    .select('id, user_id, rented_at, due_date, returned_at, user:profiles(name, dong_ho)')
+    .select('id, user_id, rented_at, due_date, returned_at, user:profiles!rentals_user_id_fkey(name, dong_ho)')
     .eq('book_id', bookId)
     .order('rented_at', { ascending: false })
-    .limit(50)
+    .limit(200)
+  if (error) console.error('getBookRentals', error.message)
 
   return (data ?? []).map((r) => ({
     id: r.id,
     user_id: r.user_id,
-    user: r.user as { name: string; dong_ho: string },
+    user: (r.user as unknown as { name: string; dong_ho: string } | null) ?? { name: '(삭제된 회원)', dong_ho: '' },
     rented_at: r.rented_at as string,
     due_date: r.due_date,
     returned_at: r.returned_at,
