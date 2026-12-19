@@ -42,6 +42,7 @@ import {
   UserX,
 } from "lucide-react";
 import { DeleteRentalButton } from "@/components/delete-rental-button";
+import { ExtendRentalButton } from "@/components/extend-rental-button";
 import { deleteResident, getResidentDeleteInfo, type ResidentDeleteInfo } from "@/app/actions/admin-delete";
 import { Input } from "@/components/ui/input";
 import { getResidentDetail } from "@/app/actions/rentals";
@@ -703,6 +704,7 @@ export default function AdminResidentDetailPage() {
                         `~${new Date(r.due_date).toLocaleDateString("ko-KR", { timeZone: "Asia/Seoul", month: "short", day: "numeric" })}`
                       )}
                     </Badge>
+                    <ExtendRentalButton rentalId={r.id} bookTitle={r.book.title} onExtended={reloadDetail} />
                     <DeleteRentalButton rentalId={r.id} bookTitle={r.book.title} active onDeleted={reloadDetail} />
                   </div>
                 </div>

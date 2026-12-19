@@ -1295,6 +1295,7 @@ export async function getResidentDetail(userId: string) {
 
 // 키오스크: 로그인한 학생의 전체 대여 기록 (아직 반납 안 한 책이 위, 그다음 최근 대여 순)
 export type MyRentalHistoryItem = {
+  id: string
   barcode: string
   title: string
   rented_at: string
@@ -1308,12 +1309,13 @@ export async function getMyRentalHistory(): Promise<MyRentalHistoryItem[]> {
   if (!user) return []
   const { data } = await supabase
     .from('rentals')
-    .select('rented_at, due_date, returned_at, book:books(barcode, title)')
+    .select('id, rented_at, due_date, returned_at, book:books(barcode, title)')
     .eq('user_id', user.id)
     .order('rented_at', { ascending: false })
   const list = (data ?? []).map((r) => {
     const b = r.book as unknown as { barcode: string; title: string } | null
     return {
+      id: r.id as string,
       barcode: b?.barcode ?? '',
       title: b?.title ?? '',
       rented_at: r.rented_at as string,

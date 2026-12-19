@@ -16,6 +16,9 @@ import {
   Search,
   Camera,
   ArrowRight,
+  CalendarPlus,
+  Trash2,
+  Pencil,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -38,6 +41,7 @@ import {
   checkMyPreviousRental,
   type MyRentalHistoryItem,
 } from "@/app/actions/rentals";
+import { kioskExtendRental, kioskDeleteRental } from "@/app/actions/rental-edit";
 
 type Rented = MyRentalHistoryItem;
 // 재대여 확인 창: 예전에 빌렸던 책(같은 바코드 또는 제목이 똑같은 책)
@@ -107,6 +111,9 @@ export function KioskPanel({
   // 같은 요일 반의 다음 학생 (하루치 대출을 연달아 처리)
   const [nextMember, setNextMember] = useState<NextMember | null>(null);
   const [reRentAsk, setReRentAsk] = useState<ReRentAsk | null>(null);
+  // 대여 기록 수정 모드 (선생님용: 반납일 연장 · 잘못 찍은 기록 삭제)
+  const [editMode, setEditMode] = useState(false);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const reRentRef = useRef<ReRentAsk | null>(null);
   useEffect(() => {
     reRentRef.current = reRentAsk;
@@ -128,6 +135,8 @@ export function KioskPanel({
   }
 
   const goHome = useCallback(() => {
+    setEditMode(false);
+    setConfirmDeleteId(null);
     setCameraOn(false);
     setNextMember(null);
     setReRentAsk(null);
@@ -144,6 +153,8 @@ export function KioskPanel({
   async function enterMember(name: string) {
     if (byeTimer.current) clearTimeout(byeTimer.current);
     setMemberName(name);
+    setEditMode(false);
+    setConfirmDeleteId(null);
     setJustBorrowed([]);
     setCandidates([]);
     setNameQuery("");
@@ -178,6 +189,8 @@ export function KioskPanel({
     const who = memberName;
     await kioskSignOut();
     onSignedOut();
+    setEditMode(false);
+    setConfirmDeleteId(null);
     if (byeTimer.current) clearTimeout(byeTimer.current);
     setMemberName("");
     setRentals([]);
@@ -330,6 +343,32 @@ export function KioskPanel({
       return;
     }
     run(() => reallyCheckout(ask.code, ask.kind === "overdue"));
+  }
+
+  function extendRow(b: Rented) {
+    run(async () => {
+      const res = await kioskExtendRental(b.id);
+      if (!res.success || !res.data) {
+        showMessage({ type: "error", text: res.error ?? "연장에 실패했어요" });
+        return;
+      }
+      setRentals(await getMyRentalHistory());
+      showMessage({ type: "success", text: `「${b.title}」 반납일을 ${formatKDate(res.data.due_date)}로 연장했어요` });
+    });
+  }
+
+  function deleteRow(b: Rented) {
+    run(async () => {
+      const res = await kioskDeleteRental(b.id);
+      setConfirmDeleteId(null);
+      if (!res.success) {
+        showMessage({ type: "error", text: res.error ?? "삭제에 실패했어요" });
+        return;
+      }
+      setJustBorrowed((prev) => prev.filter((c) => c !== b.barcode));
+      setRentals(await getMyRentalHistory());
+      showMessage({ type: "success", text: `「${b.title}」 대여 기록을 삭제했어요` });
+    });
   }
 
   // 바코드 하나 처리: 화면마다 다르게 (리더기·직접 입력·카메라 공통)
@@ -568,10 +607,32 @@ export function KioskPanel({
         <section className="rounded-[1.25rem] bg-card ring-1 ring-border overflow-hidden">
           <div className="flex items-baseline justify-between gap-3 px-4 py-2.5 border-b border-border">
             <h2 className="text-[clamp(1rem,2.2vw,1.2rem)] font-bold">대여 기록</h2>
-            <span className="text-sm text-muted-foreground tabular-nums">
-              대출 중 <b className="text-primary">{activeCount}</b>권 · 전체 {rentals.length}권
-            </span>
+            <div className="flex items-center gap-3">
+              <span className="text-sm text-muted-foreground tabular-nums">
+                대출 중 <b className="text-primary">{activeCount}</b>권 · 전체 {rentals.length}권
+              </span>
+              {allowReturn && rentals.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditMode((v) => !v);
+                    setConfirmDeleteId(null);
+                  }}
+                  className={`flex items-center gap-1 rounded-full px-3 py-1 text-sm font-semibold ring-1 ${
+                    editMode ? "bg-primary text-primary-foreground ring-primary" : "bg-card text-foreground ring-border hover:bg-accent"
+                  }`}
+                >
+                  <Pencil className="size-3.5" />
+                  {editMode ? "수정 끝" : "수정"}
+                </button>
+              )}
+            </div>
           </div>
+          {editMode && (
+            <p className="px-4 py-2 text-sm text-muted-foreground bg-accent/50 border-b border-border">
+              연장: 다음 수업일 기준으로 반납일을 한 번 더 늘려요 · 삭제: 잘못 찍은 기록을 지워요
+            </p>
+          )}
           {rentals.length === 0 ? (
             <p className="px-4 py-6 text-center text-[clamp(0.95rem,2vw,1.1rem)] text-muted-foreground">
               아직 빌린 책이 없어요. 첫 책을 찍어볼까요?
@@ -584,7 +645,7 @@ export function KioskPanel({
                 const isNew = active && justBorrowed.includes(b.barcode);
                 return (
                   <li
-                    key={`${b.barcode}-${b.rented_at}-${i}`}
+                    key={b.id || `${b.barcode}-${b.rented_at}-${i}`}
                     className={`flex items-center gap-3 px-4 py-1.5 ${active ? "" : "text-muted-foreground"}`}
                   >
                     <span
@@ -605,7 +666,56 @@ export function KioskPanel({
                         {overdue ? "연체" : isNew ? "방금" : "대출 중"}
                       </span>
                     )}
-                    <span className="shrink-0 w-[5.5rem] text-right text-sm tabular-nums">{formatKDate(b.rented_at, true)} 대여</span>
+                    {editMode && active ? (
+                      <span className="shrink-0 w-[5.5rem] text-right text-sm tabular-nums">~{formatKDate(b.due_date, true)} 반납</span>
+                    ) : (
+                      <span className="shrink-0 w-[5.5rem] text-right text-sm tabular-nums">{formatKDate(b.rented_at, true)} 대여</span>
+                    )}
+                    {editMode && confirmDeleteId !== b.id && (
+                      <span className="shrink-0 flex items-center gap-1.5">
+                        {active && (
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => extendRow(b)}
+                            className="flex items-center gap-1 rounded-full bg-primary/10 px-2.5 py-1 text-sm font-semibold text-primary hover:bg-primary/20 disabled:opacity-50"
+                          >
+                            <CalendarPlus className="size-4" />
+                            연장
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => setConfirmDeleteId(b.id)}
+                          aria-label={`${b.title} 대여 기록 삭제`}
+                          className="flex items-center gap-1 rounded-full bg-destructive/10 px-2.5 py-1 text-sm font-semibold text-destructive hover:bg-destructive/20 disabled:opacity-50"
+                        >
+                          <Trash2 className="size-4" />
+                          삭제
+                        </button>
+                      </span>
+                    )}
+                    {editMode && confirmDeleteId === b.id && (
+                      <span className="shrink-0 flex items-center gap-1.5 rounded-full bg-destructive/5 pl-3 pr-1 py-0.5 ring-1 ring-destructive/40">
+                        <span className="text-sm">{active ? "삭제하면 책이 대출 가능으로 바뀌어요" : "삭제할까요?"}</span>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => deleteRow(b)}
+                          className="rounded-full bg-destructive px-3 py-1 text-sm font-bold text-white disabled:opacity-50"
+                        >
+                          삭제
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteId(null)}
+                          className="rounded-full px-2.5 py-1 text-sm font-semibold ring-1 ring-border bg-card"
+                        >
+                          취소
+                        </button>
+                      </span>
+                    )}
                   </li>
                 );
               })}
